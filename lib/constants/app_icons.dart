@@ -1,0 +1,17 @@
+import 'package:flutter/material.dart';
+
+/// Clean, sharp minimalist icons matching the Linear/Raycast design philosophy
+class AppIcons {
+  const AppIcons._();
+
+  static const IconData arrowRight = Icons.arrow_forward_rounded;
+  static const IconData arrowLeft = Icons.arrow_back_rounded;
+  static const IconData trash = Icons.delete_outline_rounded;
+  static const IconData check = Icons.check_rounded;
+  static const IconData plus = Icons.add_rounded;
+  static const IconData folder = Icons.folder_outlined;
+  static const IconData inbox = Icons.inbox_rounded;
+  static const IconData sun = Icons.light_mode_outlined;
+  static const IconData moon = Icons.dark_mode_outlined;
+  static const IconData close = Icons.close_rounded;
+}
