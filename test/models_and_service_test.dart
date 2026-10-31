@@ -4,6 +4,7 @@ import 'package:tada/models/task_item.dart';
 import 'package:tada/services/supabase_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('Project Model Tests', () {
     test('Project fromJson and toJson serialization', () {
       final now = DateTime.now();

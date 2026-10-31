@@ -27,6 +27,141 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _supabase.deleteProject(projectId);
   }
 
+  void _showSupabaseConfigDialog(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final urlController = TextEditingController(
+      text: _supabase.activeUrl?.contains('placeholder') == true
+          ? ''
+          : (_supabase.activeUrl ?? ''),
+    );
+    final keyController = TextEditingController(
+      text: _supabase.activeAnonKey == 'YOUR_SUPABASE_ANON_KEY' ||
+              _supabase.activeAnonKey?.contains('placeholder') == true
+          ? ''
+          : (_supabase.activeAnonKey ?? ''),
+    );
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+            width: 1,
+          ),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              AppIcons.folder,
+              size: 18,
+              color: isDark ? Colors.white : Colors.black,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Supabase Connection',
+              style: GoogleFonts.inter(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Enter your credentials to enable instant Realtime phone-to-PC sync. You can also edit lib/constants/supabase_config.dart directly.',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: isDark ? Colors.white60 : Colors.black54,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: urlController,
+                style: GoogleFonts.inter(fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Project URL or Reference ID',
+                  hintText: 'e.g. https://xyz.supabase.co or xyz',
+                  hintStyle: GoogleFonts.inter(fontSize: 12),
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: keyController,
+                obscureText: true,
+                style: GoogleFonts.inter(fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Anon / Public API Key',
+                  hintText: 'eyJhbGciOiJIUzI1NiIsInR5cCI6...',
+                  hintStyle: GoogleFonts.inter(fontSize: 12),
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isDark ? Colors.white : Colors.black,
+              foregroundColor: isDark ? Colors.black : Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            onPressed: () async {
+              final url = urlController.text.trim();
+              final key = keyController.text.trim();
+              Navigator.of(dialogCtx).pop();
+
+              if (url.isNotEmpty && key.isNotEmpty) {
+                final success = await _supabase.updateCredentials(
+                  url: url,
+                  anonKey: key,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        success
+                            ? 'Connected to Supabase successfully!'
+                            : 'Credentials saved. Check connection or SQL migration.',
+                      ),
+                      backgroundColor: success
+                          ? const Color(0xFF16A34A)
+                          : Colors.orangeAccent,
+                    ),
+                  );
+                  setState(() {});
+                }
+              }
+            },
+            child: const Text('Save & Connect'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -105,33 +240,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               Row(
                 children: [
-                  // Realtime Sync Status Indicator
-                  Container(
-                    margin: const EdgeInsets.only(right: 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
+                  // Clickable Realtime Sync Status Indicator
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _supabase.isLiveNotifier,
+                    builder: (context, isLive, _) {
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => _showSupabaseConfigDialog(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
-                            color: _supabase.isLiveSupabase
-                                ? const Color(0xFF22C55E) // Green
-                                : const Color(0xFFEAB308), // Amber (local/offline)
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF27272A)
+                                  : const Color(0xFFE4E4E7),
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: isLive
+                                      ? const Color(0xFF22C55E) // Green
+                                      : const Color(0xFFEAB308), // Amber (local/offline)
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                isLive ? 'Synced' : 'Local Mode',
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 11,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.settings_outlined,
+                                size: 12,
+                                color: isDark
+                                    ? Colors.white38
+                                    : Colors.black38,
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _supabase.isLiveSupabase ? 'Synced' : 'Local Mode',
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 11,
-                            color: isDark ? Colors.white54 : Colors.black45,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
+                  const SizedBox(width: 8),
                   if (widget.onToggleTheme != null)
                     IconButton(
                       icon: Icon(

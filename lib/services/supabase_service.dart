@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../constants/supabase_config.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 
@@ -8,24 +10,23 @@ class SupabaseService {
   SupabaseService._internal();
   static final SupabaseService instance = SupabaseService._internal();
 
-  // Configuration constants with dart-define override support
-  static const String defaultUrl = String.fromEnvironment(
-    'SUPABASE_URL',
-    defaultValue: 'https://placeholder.supabase.co',
-  );
-  static const String defaultAnonKey = String.fromEnvironment(
-    'SUPABASE_ANON_KEY',
-    defaultValue: 'placeholder-anon-key',
-  );
+  static const String _prefUrlKey = 'tada_supabase_url';
+  static const String _prefAnonKey = 'tada_supabase_anon_key';
 
   bool _initialized = false;
   String? _activeUrl;
+  String? _activeAnonKey;
+
+  final ValueNotifier<bool> isLiveNotifier = ValueNotifier<bool>(false);
 
   bool get isInitialized => _initialized;
+  String? get activeUrl => _activeUrl;
+  String? get activeAnonKey => _activeAnonKey;
 
   bool get isLiveSupabase {
     if (!_initialized || _activeUrl == null) return false;
-    return !_activeUrl!.contains('placeholder.supabase.co') &&
+    return !_activeUrl!.contains('placeholder') &&
+        !_activeUrl!.contains('YOUR_PROJECT_ID') &&
         !_activeUrl!.contains('your-project-id');
   }
 
@@ -47,19 +48,39 @@ class SupabaseService {
   final List<Project> _localProjects = [];
   final List<TaskItem> _localTasks = [];
 
-  /// Initialize Supabase client
+  /// Initialize Supabase client:
+  /// 1. Checks SharedPreferences for saved credentials.
+  /// 2. Falls back to constants in SupabaseConfig or --dart-define.
+  /// 3. If unconfigured, starts in local scratchpad mode.
   Future<void> initialize({String? url, String? anonKey}) async {
-    final effectiveUrl = url ?? defaultUrl;
-    final effectiveKey = anonKey ?? defaultAnonKey;
-    _activeUrl = effectiveUrl;
+    String? effectiveUrl = url;
+    String? effectiveKey = anonKey;
 
     try {
-      if (effectiveUrl.contains('placeholder.supabase.co') ||
-          effectiveUrl.contains('your-project-id') ||
-          effectiveKey.contains('placeholder')) {
-        // Unconfigured mode: Seed initial mock data so the app runs immediately out of the box
+      final prefs = await SharedPreferences.getInstance();
+      effectiveUrl ??= prefs.getString(_prefUrlKey);
+      effectiveKey ??= prefs.getString(_prefAnonKey);
+    } catch (e) {
+      debugPrint('[SupabaseService] SharedPreferences read notice: $e');
+    }
+
+    effectiveUrl ??= SupabaseConfig.url;
+    effectiveKey ??= SupabaseConfig.anonKey;
+
+    effectiveUrl = SupabaseConfig.formatUrl(effectiveUrl);
+
+    _activeUrl = effectiveUrl;
+    _activeAnonKey = effectiveKey;
+
+    try {
+      if (effectiveUrl.isEmpty ||
+          effectiveUrl.contains('YOUR_PROJECT_ID') ||
+          effectiveUrl.contains('placeholder') ||
+          effectiveKey.isEmpty ||
+          effectiveKey == 'YOUR_SUPABASE_ANON_KEY') {
         _seedMockData();
         _initialized = true;
+        isLiveNotifier.value = false;
         debugPrint('[SupabaseService] Initialized in local scratchpad mode.');
         return;
       }
@@ -72,11 +93,34 @@ class SupabaseService {
         ),
       );
       _initialized = true;
+      isLiveNotifier.value = true;
       debugPrint('[SupabaseService] Connected to Supabase at $effectiveUrl');
     } catch (e) {
-      debugPrint('[SupabaseService] Failed to initialize live Supabase: $e');
+      debugPrint('[SupabaseService] Live Supabase connection error: $e');
       _seedMockData();
       _initialized = true;
+      isLiveNotifier.value = false;
+    }
+  }
+
+  /// Update credentials dynamically from within the app and reconnect
+  Future<bool> updateCredentials({
+    required String url,
+    required String anonKey,
+  }) async {
+    final formattedUrl = SupabaseConfig.formatUrl(url);
+    final trimmedKey = anonKey.trim();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefUrlKey, formattedUrl);
+      await prefs.setString(_prefAnonKey, trimmedKey);
+
+      await initialize(url: formattedUrl, anonKey: trimmedKey);
+      return isLiveSupabase;
+    } catch (e) {
+      debugPrint('[SupabaseService] Failed to save credentials: $e');
+      return false;
     }
   }
 
@@ -210,7 +254,7 @@ class SupabaseService {
   Stream<List<TaskItem>> streamAllTasks() {
     if (!isLiveSupabase) {
       return Stream.value(List<TaskItem>.from(_localTasks))
-          .concatWith([_localTasksController.stream]);
+          .concatWith([_localProjectsController.stream.map((_) => _localTasks)]);
     }
 
     return client
