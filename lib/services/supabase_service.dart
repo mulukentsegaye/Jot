@@ -12,16 +12,23 @@ class SupabaseService {
 
   static const String _prefUrlKey = 'tada_supabase_url';
   static const String _prefAnonKey = 'tada_supabase_anon_key';
+  static const String _prefMockUserEmailKey = 'tada_mock_user_email';
 
   bool _initialized = false;
   String? _activeUrl;
   String? _activeAnonKey;
+  User? _mockUser;
+  StreamSubscription<AuthState>? _authSubscription;
 
   final ValueNotifier<bool> isLiveNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<User?> currentUserNotifier = ValueNotifier<User?>(null);
 
   bool get isInitialized => _initialized;
   String? get activeUrl => _activeUrl;
   String? get activeAnonKey => _activeAnonKey;
+
+  User? get currentUser => isLiveSupabase ? client.auth.currentUser : _mockUser;
+  bool get isAuthenticated => currentUser != null;
 
   bool get isLiveSupabase {
     if (!_initialized || _activeUrl == null) return false;
@@ -72,6 +79,9 @@ class SupabaseService {
     _activeUrl = effectiveUrl;
     _activeAnonKey = effectiveKey;
 
+    await _authSubscription?.cancel();
+    _authSubscription = null;
+
     try {
       if (effectiveUrl.isEmpty ||
           effectiveUrl.contains('YOUR_PROJECT_ID') ||
@@ -81,6 +91,7 @@ class SupabaseService {
         _seedMockData();
         _initialized = true;
         isLiveNotifier.value = false;
+        await _loadLocalMockUser();
         debugPrint('[SupabaseService] Initialized in local scratchpad mode.');
         return;
       }
@@ -94,13 +105,40 @@ class SupabaseService {
       );
       _initialized = true;
       isLiveNotifier.value = true;
+      currentUserNotifier.value = client.auth.currentUser;
+      _authSubscription = client.auth.onAuthStateChange.listen((data) {
+        currentUserNotifier.value = data.session?.user;
+      });
       debugPrint('[SupabaseService] Connected to Supabase at $effectiveUrl');
     } catch (e) {
       debugPrint('[SupabaseService] Live Supabase connection error: $e');
       _seedMockData();
       _initialized = true;
       isLiveNotifier.value = false;
+      await _loadLocalMockUser();
     }
+  }
+
+  Future<void> _loadLocalMockUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedEmail = prefs.getString(_prefMockUserEmailKey);
+      if (savedEmail != null && savedEmail.isNotEmpty) {
+        _mockUser = User(
+          id: 'mock-user-local',
+          appMetadata: const {},
+          userMetadata: const {'provider': 'local_scratchpad'},
+          aud: 'authenticated',
+          createdAt: DateTime.now().toIso8601String(),
+          email: savedEmail,
+        );
+      } else {
+        _mockUser = null;
+      }
+    } catch (_) {
+      _mockUser = null;
+    }
+    currentUserNotifier.value = _mockUser;
   }
 
   /// Update credentials dynamically from within the app and reconnect
@@ -209,12 +247,147 @@ class SupabaseService {
       return newProject;
     }
 
-    final response = await client
-        .from('projects')
-        .insert({'name': trimmed})
-        .select()
-        .single();
-    return Project.fromJson(response);
+    final payload = <String, dynamic>{'name': trimmed};
+    if (client.auth.currentUser != null) {
+      payload['user_id'] = client.auth.currentUser!.id;
+    }
+
+    try {
+      final response = await client
+          .from('projects')
+          .insert(payload)
+          .select()
+          .single();
+      return Project.fromJson(response);
+    } catch (e) {
+      // Fallback gracefully if user_id column doesn't exist on remote table
+      if (payload.containsKey('user_id')) {
+        final fallback = await client
+            .from('projects')
+            .insert({'name': trimmed})
+            .select()
+            .single();
+        return Project.fromJson(fallback);
+      }
+      rethrow;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Authentication (Supabase Auth & Local Scratchpad Fallback)
+  // ---------------------------------------------------------------------------
+
+  /// Sign in with email and password
+  Future<AuthResponse> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      throw ArgumentError('Please enter a valid email address.');
+    }
+    if (password.length < 6) {
+      throw ArgumentError('Password must be at least 6 characters.');
+    }
+
+    if (!isLiveSupabase) {
+      _mockUser = User(
+        id: 'mock-user-${cleanEmail.hashCode.abs()}',
+        appMetadata: const {},
+        userMetadata: const {'provider': 'local_scratchpad'},
+        aud: 'authenticated',
+        createdAt: DateTime.now().toIso8601String(),
+        email: cleanEmail,
+      );
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefMockUserEmailKey, cleanEmail);
+      } catch (e) {
+        debugPrint('[SupabaseService] Could not persist mock auth: $e');
+      }
+      currentUserNotifier.value = _mockUser;
+      return AuthResponse(user: _mockUser);
+    }
+
+    final response = await client.auth.signInWithPassword(
+      email: cleanEmail,
+      password: password,
+    );
+    currentUserNotifier.value = response.user;
+    return response;
+  }
+
+  /// Sign up with email and password
+  Future<AuthResponse> signUp({
+    required String email,
+    required String password,
+  }) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      throw ArgumentError('Please enter a valid email address.');
+    }
+    if (password.length < 6) {
+      throw ArgumentError('Password must be at least 6 characters.');
+    }
+
+    if (!isLiveSupabase) {
+      _mockUser = User(
+        id: 'mock-user-${cleanEmail.hashCode.abs()}',
+        appMetadata: const {},
+        userMetadata: const {'provider': 'local_scratchpad'},
+        aud: 'authenticated',
+        createdAt: DateTime.now().toIso8601String(),
+        email: cleanEmail,
+      );
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_prefMockUserEmailKey, cleanEmail);
+      } catch (e) {
+        debugPrint('[SupabaseService] Could not persist mock auth: $e');
+      }
+      currentUserNotifier.value = _mockUser;
+      return AuthResponse(user: _mockUser);
+    }
+
+    final response = await client.auth.signUp(
+      email: cleanEmail,
+      password: password,
+    );
+    currentUserNotifier.value = response.user;
+    return response;
+  }
+
+  /// Sign out current user
+  Future<void> signOut() async {
+    if (!isLiveSupabase) {
+      _mockUser = null;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_prefMockUserEmailKey);
+      } catch (e) {
+        debugPrint('[SupabaseService] Could not remove mock auth: $e');
+      }
+      currentUserNotifier.value = null;
+      return;
+    }
+
+    await client.auth.signOut();
+    currentUserNotifier.value = null;
+  }
+
+  /// Send password reset email
+  Future<void> resetPasswordForEmail(String email) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      throw ArgumentError('Please enter a valid email address.');
+    }
+
+    if (!isLiveSupabase) {
+      debugPrint('[SupabaseService] Mock reset password email sent to $cleanEmail');
+      return;
+    }
+
+    await client.auth.resetPasswordForEmail(cleanEmail);
   }
 
   Future<void> deleteProject(String projectId) async {

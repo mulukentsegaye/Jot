@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/app_icons.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../services/supabase_service.dart';
+import '../widgets/auth_dialog.dart';
 import '../widgets/new_project_card.dart';
 import 'project_workspace_screen.dart';
 
@@ -309,6 +311,115 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       tooltip: 'Toggle Theme',
                       onPressed: widget.onToggleTheme,
                     ),
+                  const SizedBox(width: 4),
+
+                  // Profile / Auth Button (Non-intrusive home page profile icon)
+                  ValueListenableBuilder<User?>(
+                    valueListenable: _supabase.currentUserNotifier,
+                    builder: (context, user, _) {
+                      final isAuthenticated = user != null;
+                      final email = user?.email ?? '';
+                      final initial =
+                          email.isNotEmpty ? email[0].toUpperCase() : 'U';
+
+                      return Tooltip(
+                        message: isAuthenticated
+                            ? 'Account ($email)'
+                            : 'Sign In / Sign Up with Supabase',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () => showAuthOrProfileDialog(
+                            context,
+                            onOpenSupabaseConfig: () =>
+                                _showSupabaseConfigDialog(context),
+                          ),
+                          child: Container(
+                            height: 30,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            decoration: BoxDecoration(
+                              color: isAuthenticated
+                                  ? (isDark
+                                      ? const Color(0xFF1E1E22)
+                                      : const Color(0xFFF4F4F5))
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isAuthenticated
+                                    ? (isDark
+                                        ? const Color(0xFF3F3F46)
+                                        : const Color(0xFFD4D4D8))
+                                    : borderColor,
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isAuthenticated) ...[
+                                  Container(
+                                    width: 18,
+                                    height: 18,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color:
+                                          isDark ? Colors.white : Colors.black,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      initial,
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.black
+                                            : Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 110),
+                                    child: Text(
+                                      email,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: isDark
+                                            ? Colors.white
+                                            : Colors.black87,
+                                      ),
+                                    ),
+                                  ),
+                                ] else ...[
+                                  Icon(
+                                    AppIcons.user,
+                                    size: 15,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : Colors.black87,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'Profile',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: isDark
+                                          ? Colors.white70
+                                          : Colors.black87,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ],

@@ -12,8 +12,20 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TABLE IF NOT EXISTS public.projects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+-- Migration for existing databases (adds user_id if table already exists)
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_schema = 'public' AND table_name = 'projects' AND column_name = 'user_id'
+    ) THEN
+        ALTER TABLE public.projects ADD COLUMN user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+END $$;
 
 -- 3. Tasks Table
 CREATE TABLE IF NOT EXISTS public.tasks (
@@ -21,14 +33,28 @@ CREATE TABLE IF NOT EXISTS public.tasks (
     project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'idea' CHECK (status IN ('idea', 'working_on', 'done', 'tested')),
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+-- Migration for existing databases (adds user_id if table already exists)
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_schema = 'public' AND table_name = 'tasks' AND column_name = 'user_id'
+    ) THEN
+        ALTER TABLE public.tasks ADD COLUMN user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
+    END IF;
+END $$;
 
 -- 4. Helpful Indices for Fast Querying and Sorting
 CREATE INDEX IF NOT EXISTS idx_tasks_project_id ON public.tasks(project_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON public.tasks(status);
 CREATE INDEX IF NOT EXISTS idx_tasks_created_at ON public.tasks(created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_projects_created_at ON public.projects(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_projects_user_id ON public.projects(user_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON public.tasks(user_id);
 
 -- 5. Row Level Security (RLS) Configuration
 -- Permissive policies allowing full read/write for personal scratchpad use

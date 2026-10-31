@@ -1,10 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tada/models/project.dart';
 import 'package:tada/models/task_item.dart';
 import 'package:tada/services/supabase_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+
+  group('Supabase User Constructor Check', () {
+    test('User can be instantiated', () {
+      final user = User(
+        id: 'mock-user-1',
+        appMetadata: const {},
+        userMetadata: const {'name': 'Local User'},
+        aud: 'authenticated',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        email: 'test@example.com',
+      );
+      expect(user.id, 'mock-user-1');
+      expect(user.email, 'test@example.com');
+    });
+  });
   group('Project Model Tests', () {
     test('Project fromJson and toJson serialization', () {
       final now = DateTime.now();
@@ -109,6 +127,41 @@ void main() {
 
       // Delete project
       await service.deleteProject(project.id);
+    });
+
+    test('Auth sign up, sign in, and sign out in local mode', () async {
+      // Initially sign out if any
+      await service.signOut();
+      expect(service.currentUser, isNull);
+      expect(service.isAuthenticated, isFalse);
+
+      // Sign up
+      final signUpRes = await service.signUp(
+        email: 'dev@example.com',
+        password: 'password123',
+      );
+      expect(signUpRes.user, isNotNull);
+      expect(service.currentUser?.email, 'dev@example.com');
+      expect(service.isAuthenticated, isTrue);
+      expect(service.currentUserNotifier.value?.email, 'dev@example.com');
+
+      // Sign out
+      await service.signOut();
+      expect(service.currentUser, isNull);
+      expect(service.isAuthenticated, isFalse);
+      expect(service.currentUserNotifier.value, isNull);
+
+      // Sign in
+      final signInRes = await service.signInWithPassword(
+        email: 'dev@example.com',
+        password: 'password123',
+      );
+      expect(signInRes.user, isNotNull);
+      expect(service.currentUser?.email, 'dev@example.com');
+      expect(service.isAuthenticated, isTrue);
+
+      // Sign out again
+      await service.signOut();
     });
   });
 }

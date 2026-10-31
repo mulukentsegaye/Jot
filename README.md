@@ -15,6 +15,7 @@ TaDa is designed to serve as a lightweight, zero-friction temporary scratchpad f
   - **Mobile (iOS & Android)**: Adaptive 4-tab interface with touch gestures (swipe right to advance stage, swipe left to delete).
 - **Optimistic UI**: Local state updates immediately before awaiting network response, ensuring the UI remains ultra-responsive under any network conditions.
 - **Instant Phone-to-PC Sync**: Powered by `supabase_flutter` with Realtime publications enabled.
+- **Optional Supabase User Authentication**: Non-intrusive auth system. Users can use the scratchpad immediately as guests without forced logins. A profile icon on the home page allows signing up, signing in, password reset, or account management at any time.
 
 ---
 
@@ -23,16 +24,18 @@ TaDa is designed to serve as a lightweight, zero-friction temporary scratchpad f
 ```
 lib/
 ├── constants/
-│   └── app_icons.dart            # Sharp, minimalist Material icons
+│   ├── app_icons.dart            # Sharp, minimalist Material icons
+│   └── supabase_config.dart      # Supabase URL & Key constants
 ├── models/
 │   ├── project.dart              # Project model (id, name, createdAt, count)
 │   └── task_item.dart            # TaskItem model & TaskStatus transitions
 ├── screens/
-│   ├── dashboard_screen.dart     # Responsive project folder grid & status sync
+│   ├── dashboard_screen.dart     # Responsive project folder grid, sync indicator & Profile icon
 │   └── project_workspace_screen.dart # 4-column desktop split view & mobile tabs
 ├── services/
-│   └── supabase_service.dart     # Supabase Realtime streams & local fallback
+│   └── supabase_service.dart     # Supabase Auth, Realtime streams & local fallback
 ├── widgets/
+│   ├── auth_dialog.dart          # Sign In / Sign Up modal & Account Profile sheet
 │   ├── new_project_card.dart     # Inline Enter-to-create project card
 │   └── task_tile.dart            # Single-action advance, finish, and delete tile
 └── main.dart                     # Edge-to-edge entry point & monochrome ThemeData

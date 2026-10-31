@@ -14,4 +14,12 @@ class AppIcons {
   static const IconData sun = Icons.light_mode_outlined;
   static const IconData moon = Icons.dark_mode_outlined;
   static const IconData close = Icons.close_rounded;
+  static const IconData user = Icons.person_outline_rounded;
+  static const IconData userFilled = Icons.person_rounded;
+  static const IconData logout = Icons.logout_rounded;
+  static const IconData login = Icons.login_rounded;
+  static const IconData email = Icons.mail_outline_rounded;
+  static const IconData lock = Icons.lock_outline_rounded;
+  static const IconData visibility = Icons.visibility_outlined;
+  static const IconData visibilityOff = Icons.visibility_off_outlined;
 }
