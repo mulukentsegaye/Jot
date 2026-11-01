@@ -188,25 +188,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     });
   }
 
-  Future<void> _clearTestedTasks() async {
-    setState(() {
-      _optimisticTasks?.removeWhere((t) => t.status == TaskStatus.tested);
-    });
-
-    try {
-      await _supabase.clearTestedTasks(widget.project.id);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to clear tested tasks: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -307,63 +288,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                       ],
                     ),
                   ),
-                  // Clear Tested Bulk-Delete Button (Adaptive: icon on mobile, text button on desktop)
-                  MediaQuery.of(context).size.width < 600
-                      ? IconButton(
-                          tooltip: testedTasks.isNotEmpty
-                              ? 'Clear Tested (${testedTasks.length})'
-                              : 'No tested tasks to clear',
-                          splashRadius: 18,
-                          onPressed:
-                              testedTasks.isEmpty ? null : _clearTestedTasks,
-                          icon: Badge(
-                            isLabelVisible: testedTasks.isNotEmpty,
-                            label: Text(
-                              '${testedTasks.length}',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 9,
-                                color: isDark ? Colors.black : Colors.white,
-                              ),
-                            ),
-                            backgroundColor: isDark
-                                ? Colors.white
-                                : Colors.black,
-                            child: Icon(
-                              AppIcons.trash,
-                              size: 17,
-                              color: testedTasks.isNotEmpty
-                                  ? (isDark
-                                      ? Colors.white70
-                                      : Colors.black87)
-                                  : (isDark ? Colors.white24 : Colors.black26),
-                            ),
-                          ),
-                        )
-                      : TextButton.icon(
-                          onPressed:
-                              testedTasks.isEmpty ? null : _clearTestedTasks,
-                          icon: Icon(
-                            AppIcons.trash,
-                            size: 15,
-                            color: testedTasks.isNotEmpty
-                                ? (isDark
-                                    ? Colors.white70
-                                    : Colors.black87)
-                                : (isDark ? Colors.white24 : Colors.black26),
-                          ),
-                          label: Text(
-                            'Clear Tested (${testedTasks.length})',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: testedTasks.isNotEmpty
-                                  ? (isDark
-                                      ? Colors.white70
-                                      : Colors.black87)
-                                  : (isDark ? Colors.white24 : Colors.black26),
-                            ),
-                          ),
-                        ),
                 ],
               ),
             ),

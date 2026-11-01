@@ -20,11 +20,19 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final SupabaseService _supabase = SupabaseService.instance;
+  late Stream<List<Project>> _projectsStream;
+  late Stream<List<TaskItem>> _tasksStream;
 
   @override
   void initState() {
     super.initState();
+    _initStreams();
     _supabase.currentUserNotifier.addListener(_onAuthChanged);
+  }
+
+  void _initStreams() {
+    _projectsStream = _supabase.streamProjects();
+    _tasksStream = _supabase.streamAllTasks();
   }
 
   @override
@@ -35,7 +43,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _onAuthChanged() {
     if (mounted) {
-      setState(() {});
+      setState(() {
+        _initStreams();
+      });
     }
   }
 
@@ -314,11 +324,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               constraints: const BoxConstraints(maxWidth: 1200),
               child: StreamBuilder<List<Project>>(
                 key: ValueKey('projects-${_supabase.currentUser?.id ?? 'guest'}'),
-                stream: _supabase.streamProjects(),
+                stream: _projectsStream,
                 builder: (context, projectSnapshot) {
                   return StreamBuilder<List<TaskItem>>(
                     key: ValueKey('tasks-${_supabase.currentUser?.id ?? 'guest'}'),
-                    stream: _supabase.streamAllTasks(),
+                    stream: _tasksStream,
                     builder: (context, taskSnapshot) {
                       final projects = projectSnapshot.data ?? [];
                       final allTasks = taskSnapshot.data ?? [];
@@ -399,6 +409,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   // First slot is always the "+ New Project" card
                                   if (index == 0) {
                                     return NewProjectCard(
+                                      key: const ValueKey('new_project_card'),
                                       onCreate: _createProject,
                                     );
                                   }
@@ -409,6 +420,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           project.activeTaskCount;
 
                                   return _buildProjectFolderCard(
+                                    key: ValueKey('project-${project.id}'),
                                     context: context,
                                     project: project,
                                     activeCount: activeCount,
@@ -437,6 +449,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildProjectFolderCard({
+    Key? key,
     required BuildContext context,
     required Project project,
     required int activeCount,
@@ -446,6 +459,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final cardBg = isDark ? const Color(0xFF141416) : Colors.white;
 
     return Container(
+      key: key,
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(10),

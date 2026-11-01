@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/supabase_config.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
+import '../utils/uuid.dart';
 
 class SupabaseService {
   SupabaseService._internal();
@@ -340,6 +341,12 @@ class SupabaseService {
       );
     }
 
+    if (response.user == null) {
+      throw const AuthException(
+        'Account failed to create. No user profile returned by the authentication server.',
+      );
+    }
+
     // Only set as logged in if Supabase issued a valid session immediately
     // (i.e. if email confirmation is turned off in Supabase settings).
     // If confirmation is required, session is null and the user must verify their email first.
@@ -418,14 +425,14 @@ class SupabaseService {
         .from('tasks')
         .stream(primaryKey: ['id'])
         .eq('project_id', projectId)
-        .order('created_at', ascending: true)
+        .order('created_at', ascending: false)
         .map((rows) => rows.map((json) => TaskItem.fromJson(json)).toList());
   }
 
   Stream<List<TaskItem>> streamAllTasks() {
     if (!isLiveSupabase) {
       return Stream.value(List<TaskItem>.from(_localTasks))
-          .concatWith([_localProjectsController.stream.map((_) => _localTasks)]);
+          .concatWith([_localTasksController.stream]);
     }
 
     return client
@@ -435,6 +442,7 @@ class SupabaseService {
   }
 
   Future<TaskItem> createTask({
+    String? id,
     required String projectId,
     required String content,
     TaskStatus status = TaskStatus.idea,
@@ -444,21 +452,24 @@ class SupabaseService {
       throw ArgumentError('Task content cannot be empty');
     }
 
+    final taskId = id ?? generateUuid();
+
     if (!isLiveSupabase) {
       final newTask = TaskItem(
-        id: 't-${DateTime.now().millisecondsSinceEpoch}',
+        id: taskId,
         projectId: projectId,
         content: trimmed,
         status: status,
         createdAt: DateTime.now(),
       );
-      _localTasks.add(newTask);
+      _localTasks.insert(0, newTask);
       _updateLocalProjectCount(projectId);
       _emitLocalUpdates();
       return newTask;
     }
 
     final payload = <String, dynamic>{
+      'id': taskId,
       'project_id': projectId,
       'content': trimmed,
       'status': status.value,
@@ -475,16 +486,34 @@ class SupabaseService {
           .single();
       return TaskItem.fromJson(response);
     } catch (e) {
-      // Fallback gracefully if user_id column doesn't exist
-      if (payload.containsKey('user_id')) {
-        final fallback = await client.from('tasks').insert({
-          'project_id': projectId,
-          'content': trimmed,
-          'status': status.value,
-        }).select().single();
-        return TaskItem.fromJson(fallback);
+      // Fallback gracefully without custom id or user_id if DB schema differs
+      final fallbackPayload = <String, dynamic>{
+        'project_id': projectId,
+        'content': trimmed,
+        'status': status.value,
+      };
+      if (currentUser != null) {
+        fallbackPayload['user_id'] = currentUser!.id;
       }
-      rethrow;
+      try {
+        final fallback = await client
+            .from('tasks')
+            .insert(fallbackPayload)
+            .select()
+            .single();
+        return TaskItem.fromJson(fallback);
+      } catch (_) {
+        final minimal = await client
+            .from('tasks')
+            .insert({
+              'project_id': projectId,
+              'content': trimmed,
+              'status': status.value,
+            })
+            .select()
+            .single();
+        return TaskItem.fromJson(minimal);
+      }
     }
   }
 

@@ -47,23 +47,19 @@ class _NewProjectCardState extends State<NewProjectCard> {
     final text = _controller.text.trim();
     if (text.isEmpty || _isSubmitting) return;
 
+    _controller.clear();
     setState(() {
+      _isEditing = false;
       _isSubmitting = true;
     });
 
     try {
       await widget.onCreate(text);
-      if (mounted) {
-        setState(() {
-          _isEditing = false;
-          _controller.clear();
-          _isSubmitting = false;
-        });
-      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _isSubmitting = false;
+          _isEditing = true;
+          _controller.text = text;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -71,6 +67,12 @@ class _NewProjectCardState extends State<NewProjectCard> {
             backgroundColor: Colors.redAccent,
           ),
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
       }
     }
   }
