@@ -73,6 +73,11 @@ void main() {
       expect(TaskStatus.done.isCompleted, isTrue);
       expect(TaskStatus.tested.isCompleted, isTrue);
       expect(TaskStatus.idea.isCompleted, isFalse);
+
+      expect(TaskStatus.idea.hasNext, isTrue);
+      expect(TaskStatus.workingOn.hasNext, isTrue);
+      expect(TaskStatus.done.hasNext, isTrue);
+      expect(TaskStatus.tested.hasNext, isFalse);
     });
 
     test('TaskItem fromJson and toJson serialization', () {

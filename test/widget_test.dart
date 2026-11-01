@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tada/main.dart';
 import 'package:tada/models/project.dart';
+import 'package:tada/models/task_item.dart';
 import 'package:tada/screens/project_workspace_screen.dart';
 import 'package:tada/services/supabase_service.dart';
+import 'package:tada/widgets/task_tile.dart';
 
 void main() {
   setUp(() async {
@@ -146,5 +148,44 @@ void main() {
 
     // Verify switching tabs functions seamlessly
     expect(find.text('No Working tasks'), findsOneWidget);
+  });
+
+  testWidgets('TaskTile for tested status has no arrow or finish buttons, only delete', (WidgetTester tester) async {
+    final testedTask = TaskItem(
+      id: 't-tested-1',
+      projectId: 'p-test',
+      content: 'Verified production deployment',
+      status: TaskStatus.tested,
+      createdAt: DateTime.now(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TaskTile(
+            task: testedTask,
+            onAdvance: (_) {},
+            onFinish: (_) {},
+            onDelete: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify task content
+    expect(find.text('Verified production deployment'), findsOneWidget);
+
+    // Verify NO advance arrow button or finish button exists
+    expect(find.byTooltip('Advance to Tested'), findsNothing);
+    expect(find.byTooltip('Mark Done'), findsNothing);
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+
+    // Verify only manual Delete button is present
+    expect(find.byTooltip('Delete'), findsOneWidget);
+
+    // Verify Dismissible only allows endToStart (swipe left to delete)
+    final dismissible = tester.widget<Dismissible>(find.byType(Dismissible));
+    expect(dismissible.direction, DismissDirection.endToStart);
   });
 }
