@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tada/main.dart';
 import 'package:tada/models/project.dart';
 import 'package:tada/models/task_item.dart';
@@ -216,5 +217,46 @@ void main() {
     // Verify input textfield was cleared
     final textFieldWidget = tester.widget<TextField>(inputField);
     expect(textFieldWidget.controller?.text, isEmpty);
+  });
+
+  testWidgets('Signed in profile displays user name on dashboard and in profile dialog', (WidgetTester tester) async {
+    final mockUser = User(
+      id: 'user-alex-123',
+      appMetadata: const {},
+      userMetadata: const {
+        'name': 'Alex Johnson',
+        'full_name': 'Alex Johnson',
+      },
+      aud: 'authenticated',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      email: 'alex.johnson.developer@example.com',
+    );
+
+    // Set signed in user
+    SupabaseService.instance.setMockUserForTesting(mockUser);
+
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Verify dashboard displays name instead of the whole email
+    expect(find.text('Alex Johnson'), findsOneWidget);
+    expect(find.text('alex.johnson.developer@example.com'), findsNothing);
+
+    // Tap account button to open UserProfileDialog
+    await tester.tap(find.text('Alex Johnson'));
+    await tester.pumpAndSettle();
+
+    // Verify Profile Dialog shows name prominently and email as subtitle
+    expect(find.text('Account Profile'), findsOneWidget);
+    expect(find.text('Alex Johnson'), findsWidgets);
+    expect(find.text('alex.johnson.developer@example.com'), findsOneWidget);
+
+    // Sign out to clean up
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+
+    // Returns cleanly to dashboard with Profile button
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('Alex Johnson'), findsNothing);
   });
 }
