@@ -134,39 +134,28 @@ void main() {
       await service.deleteProject(project.id);
     });
 
-    test('Auth sign up, sign in, and sign out in local mode', () async {
-      // Initially sign out if any
+    test('Auth throws informative AuthException when Supabase backend is not configured', () async {
       await service.signOut();
       expect(service.currentUser, isNull);
       expect(service.isAuthenticated, isFalse);
 
-      // Sign up
-      final signUpRes = await service.signUp(
-        email: 'dev@example.com',
-        password: 'password123',
+      // Attempting signUp without live Supabase connection throws AuthException
+      expect(
+        () => service.signUp(
+          email: 'dev@example.com',
+          password: 'password123',
+        ),
+        throwsA(isA<AuthException>()),
       );
-      expect(signUpRes.user, isNotNull);
-      expect(service.currentUser?.email, 'dev@example.com');
-      expect(service.isAuthenticated, isTrue);
-      expect(service.currentUserNotifier.value?.email, 'dev@example.com');
 
-      // Sign out
-      await service.signOut();
-      expect(service.currentUser, isNull);
-      expect(service.isAuthenticated, isFalse);
-      expect(service.currentUserNotifier.value, isNull);
-
-      // Sign in
-      final signInRes = await service.signInWithPassword(
-        email: 'dev@example.com',
-        password: 'password123',
+      // Attempting signIn without live Supabase connection throws AuthException
+      expect(
+        () => service.signInWithPassword(
+          email: 'dev@example.com',
+          password: 'password123',
+        ),
+        throwsA(isA<AuthException>()),
       );
-      expect(signInRes.user, isNotNull);
-      expect(service.currentUser?.email, 'dev@example.com');
-      expect(service.isAuthenticated, isTrue);
-
-      // Sign out again
-      await service.signOut();
     });
 
     test('Realtime stream emissions sync task creation and status changes', () async {

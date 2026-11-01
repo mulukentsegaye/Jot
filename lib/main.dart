@@ -1,3 +1,5 @@
+import 'dart:io' show File, Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -8,11 +10,31 @@ import 'services/supabase_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load environment variables from .env safely (fallback to demo/CLI if absent)
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (e) {
-    debugPrint('[TaDa] Notice: .env file not found or empty. Using fallback configuration.');
+  // Load .env:
+  // 1. Try direct File reading if on Desktop (Windows, macOS, Linux)
+  // 2. Try loading via rootBundle (Flutter asset) for Android/iOS/Web
+  bool loaded = false;
+  if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+    try {
+      final envFile = File('.env');
+      if (envFile.existsSync()) {
+        final content = envFile.readAsStringSync();
+        dotenv.loadFromString(envString: content);
+        loaded = true;
+        debugPrint('[TaDa] Loaded .env directly from file system.');
+      }
+    } catch (e) {
+      debugPrint('[TaDa] Direct file load notice: $e');
+    }
+  }
+
+  if (!loaded) {
+    try {
+      await dotenv.load(fileName: '.env');
+      debugPrint('[TaDa] Loaded .env from asset bundle.');
+    } catch (e) {
+      debugPrint('[TaDa] Notice: .env file asset not found: $e');
+    }
   }
 
   // Set system UI overlay style for seamless edge-to-edge feel
@@ -25,7 +47,7 @@ void main() async {
     ),
   );
 
-  // Initialize Supabase (with fallback to local scratchpad if unconfigured)
+  // Initialize Supabase (connects directly to live Supabase using .env)
   await SupabaseService.instance.initialize();
 
   runApp(const TaDaApp());

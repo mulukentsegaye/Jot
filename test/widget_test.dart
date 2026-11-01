@@ -29,7 +29,7 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
   });
 
-  testWidgets('Tapping profile opens AuthDialog and allows guest login/logout', (WidgetTester tester) async {
+  testWidgets('Tapping profile opens AuthDialog and allows guest mode', (WidgetTester tester) async {
     await tester.pumpWidget(const TaDaApp());
     await tester.pumpAndSettle();
 
@@ -40,7 +40,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify AuthDialog opened
-    expect(find.text('Welcome to TaDa', skipOffstage: false), findsNothing);
     expect(find.text('Sign In', skipOffstage: false), findsWidgets);
     expect(find.text('Create Account', skipOffstage: false), findsWidgets);
     expect(find.text('Continue as Guest', skipOffstage: false), findsOneWidget);
@@ -62,32 +61,20 @@ void main() {
     final submitButton = find.byType(ElevatedButton);
     expect(submitButton, findsOneWidget);
     await tester.tap(submitButton);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
 
-    // Now user should be authenticated and email displayed on home page
-    expect(SupabaseService.instance.isAuthenticated, isTrue);
-    expect(find.text('testuser@example.com'), findsOneWidget);
+    // In unconfigured test environment, it displays the informative error banner instead of faking user
+    expect(
+      find.textContaining('Cannot reach live Supabase backend', skipOffstage: false),
+      findsOneWidget,
+    );
 
-    // Tap authenticated profile button
-    final profileAccountButton = find.byTooltip('Account (testuser@example.com)');
-    expect(profileAccountButton, findsOneWidget);
-    await tester.tap(profileAccountButton);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    // Tap Continue as Guest to dismiss
+    await tester.tap(find.text('Continue as Guest'));
+    await tester.pumpAndSettle();
 
-    // UserProfileDialog should appear
-    expect(find.text('Account Profile'), findsOneWidget);
-    expect(find.text('Sign Out'), findsOneWidget);
-
-    // Tap Sign Out
-    await tester.tap(find.text('Sign Out'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    // Should return to unauthenticated Profile button
+    // Returns cleanly to dashboard
     expect(find.text('Profile'), findsOneWidget);
-    expect(SupabaseService.instance.isAuthenticated, isFalse);
   });
 
   testWidgets('Auth dialog intercepts common email typos before sending', (WidgetTester tester) async {

@@ -38,6 +38,9 @@ class _AuthDialogState extends State<AuthDialog> {
   bool _isSignUp = false;
   bool _obscurePassword = true;
   bool _isLoading = false;
+  bool _confirmationSent = false;
+  String? _confirmedEmail;
+  bool _isResending = false;
   String? _errorMessage;
   String? _successMessage;
 
@@ -140,18 +143,27 @@ class _AuthDialogState extends State<AuthDialog> {
       if (_isSignUp) {
         final res = await _supabase.signUp(email: email, password: password);
         if (!mounted) return;
-        nav.pop();
 
         final isCloud = _supabase.isLiveSupabase;
         final needsConfirmation =
             isCloud && res.session == null && res.user != null;
 
+        if (needsConfirmation) {
+          setState(() {
+            _confirmationSent = true;
+            _confirmedEmail = email;
+            _isLoading = false;
+            _errorMessage = null;
+            _successMessage = null;
+          });
+          return;
+        }
+
+        nav.pop();
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              needsConfirmation
-                  ? 'Account created! Please check your email to confirm registration.'
-                  : 'Account created and signed in as $email',
+              'Account created and signed in as $email',
               style: GoogleFonts.inter(),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -173,8 +185,12 @@ class _AuthDialogState extends State<AuthDialog> {
       }
     } on AuthException catch (e) {
       if (mounted) {
+        String msg = e.message;
+        if (msg.toLowerCase().contains('email not confirmed')) {
+          msg = 'Email not confirmed yet. Please click the confirmation link sent to $email.';
+        }
         setState(() {
-          _errorMessage = e.message;
+          _errorMessage = msg;
         });
       }
     } catch (e) {
@@ -184,7 +200,7 @@ class _AuthDialogState extends State<AuthDialog> {
         });
       }
     } finally {
-      if (mounted) {
+      if (mounted && !_confirmationSent) {
         setState(() => _isLoading = false);
       }
     }
@@ -260,6 +276,197 @@ class _AuthDialogState extends State<AuthDialog> {
     }
   }
 
+  Widget _buildConfirmationSentView(bool isDark, Color borderColor) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white : Colors.black,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    AppIcons.email,
+                    size: 18,
+                    color: isDark ? Colors.black : Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Confirm Your Email',
+                  style: GoogleFonts.inter(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
+            ),
+            IconButton(
+              icon: Icon(
+                AppIcons.close,
+                size: 16,
+                color: isDark ? Colors.white54 : Colors.black54,
+              ),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+              tooltip: 'Close',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E1E22) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'We sent a verification link to:',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: isDark ? Colors.white60 : Colors.black54,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _confirmedEmail ?? '',
+                style: GoogleFonts.jetBrainsMono(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Please click the link in your email to activate your account. Once verified, sign in to sync your scratchpad in realtime across your phone, PC, and web.',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_successMessage != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _successMessage!,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: const Color(0xFF22C55E),
+            ),
+          ),
+        ],
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            _errorMessage!,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              color: const Color(0xFFEF4444),
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: isDark ? Colors.white : Colors.black,
+            foregroundColor: isDark ? Colors.black : Colors.white,
+            elevation: 0,
+            minimumSize: const Size.fromHeight(42),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          onPressed: () {
+            setState(() {
+              _confirmationSent = false;
+              _isSignUp = false;
+              _passwordController.clear();
+              _errorMessage = null;
+              _successMessage = null;
+            });
+          },
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(AppIcons.login, size: 15),
+              const SizedBox(width: 8),
+              Text(
+                'Proceed to Sign In',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton(
+            onPressed: _isResending
+                ? null
+                : () async {
+                    if (_confirmedEmail == null) return;
+                    setState(() {
+                      _isResending = true;
+                      _errorMessage = null;
+                      _successMessage = null;
+                    });
+                    try {
+                      await _supabase.resendConfirmationEmail(_confirmedEmail!);
+                      if (mounted) {
+                        setState(() {
+                          _successMessage =
+                              'Confirmation link resent! Check your inbox.';
+                        });
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        setState(() {
+                          _errorMessage = 'Could not resend email: $e';
+                        });
+                      }
+                    } finally {
+                      if (mounted) {
+                        setState(() => _isResending = false);
+                      }
+                    }
+                  },
+            child: Text(
+              _isResending ? 'Resending...' : 'Resend confirmation email',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                color: isDark ? Colors.white54 : Colors.black54,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -277,10 +484,12 @@ class _AuthDialogState extends State<AuthDialog> {
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+          child: _confirmationSent
+              ? _buildConfirmationSentView(isDark, borderColor)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
               // Header Row
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
