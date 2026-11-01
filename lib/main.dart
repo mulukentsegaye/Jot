@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/supabase_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Load environment variables from .env safely (fallback to demo/CLI if absent)
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (e) {
+    debugPrint('[TaDa] Notice: .env file not found or empty. Using fallback configuration.');
+  }
 
   // Set system UI overlay style for seamless edge-to-edge feel
   SystemChrome.setSystemUIOverlayStyle(

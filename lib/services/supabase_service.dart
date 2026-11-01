@@ -85,9 +85,12 @@ class SupabaseService {
     try {
       if (effectiveUrl.isEmpty ||
           effectiveUrl.contains('YOUR_PROJECT_ID') ||
+          effectiveUrl.contains('your-project-id') ||
           effectiveUrl.contains('placeholder') ||
           effectiveKey.isEmpty ||
-          effectiveKey == 'YOUR_SUPABASE_ANON_KEY') {
+          effectiveKey == 'YOUR_SUPABASE_ANON_KEY' ||
+          effectiveKey == 'your-anon-key-here' ||
+          effectiveKey == 'placeholder-anon-key') {
         _seedMockData();
         _initialized = true;
         isLiveNotifier.value = false;

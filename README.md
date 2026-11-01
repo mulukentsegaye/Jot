@@ -99,19 +99,23 @@ ALTER TABLE public.tasks REPLICA IDENTITY FULL;
 
 ## 🚀 Running the App
 
-### 1. Local Scratchpad Mode (Out of the box)
-The app runs immediately in offline/local scratchpad mode without requiring any credentials:
+### 1. Configure Supabase (.env)
+Copy `.env.example` to `.env` (which is gitignored to protect your credentials):
+```bash
+cp .env.example .env
+```
+Inside `.env`, fill in your project credentials:
+```env
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_ANON_KEY=your-anon-key-here
+```
+
+### 2. Launch
 ```bash
 flutter run
 ```
 
-### 2. Live Supabase Sync (Phone-to-PC Realtime)
-Pass your Supabase credentials via `--dart-define`:
-```bash
-flutter run \
-  --dart-define=SUPABASE_URL=https://your-project.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=your-anon-or-publishable-key
-```
+*(You can also pass credentials via `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...` or use the in-app connection modal from the dashboard).*
 
 ### Target Specific Platforms:
 - **Windows**: `flutter run -d windows`
