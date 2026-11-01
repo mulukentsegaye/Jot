@@ -24,18 +24,49 @@ void main() {
     });
   });
 
-  group('Supabase User Constructor Check', () {
-    test('User can be instantiated', () {
-      final user = User(
+  group('Supabase User Constructor Check and displayName Extension', () {
+    test('User can be instantiated and displayName extracts name correctly', () {
+      final userWithName = User(
         id: 'mock-user-1',
         appMetadata: const {},
-        userMetadata: const {'name': 'Local User'},
+        userMetadata: const {'name': 'Alex Morgan'},
         aud: 'authenticated',
         createdAt: '2026-01-01T00:00:00.000Z',
-        email: 'test@example.com',
+        email: 'alex.m@example.com',
       );
-      expect(user.id, 'mock-user-1');
-      expect(user.email, 'test@example.com');
+      expect(userWithName.id, 'mock-user-1');
+      expect(userWithName.email, 'alex.m@example.com');
+      expect(userWithName.displayName, 'Alex Morgan');
+
+      final userWithFullName = User(
+        id: 'mock-user-2',
+        appMetadata: const {},
+        userMetadata: const {'full_name': 'Taylor Swift'},
+        aud: 'authenticated',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        email: 'taylor@example.com',
+      );
+      expect(userWithFullName.displayName, 'Taylor Swift');
+
+      final userWithoutName = User(
+        id: 'mock-user-3',
+        appMetadata: const {},
+        userMetadata: const {},
+        aud: 'authenticated',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        email: 'developer@tada.com',
+      );
+      expect(userWithoutName.displayName, 'developer');
+
+      final userWithEmptyEmail = User(
+        id: 'mock-user-4',
+        appMetadata: const {},
+        userMetadata: const {},
+        aud: 'authenticated',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        email: null,
+      );
+      expect(userWithEmptyEmail.displayName, 'User');
     });
   });
   group('Project Model Tests', () {
