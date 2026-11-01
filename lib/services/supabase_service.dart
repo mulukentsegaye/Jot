@@ -356,6 +356,17 @@ class SupabaseService {
       email: cleanEmail,
       password: password,
     );
+
+    // If an account already exists, Supabase returns a user with empty identities list
+    // (under User Enumeration Prevention), avoiding sending unnecessary confirmation emails.
+    if (response.user != null &&
+        response.user!.identities != null &&
+        response.user!.identities!.isEmpty) {
+      throw const AuthException(
+        'An account with this email already exists. Please sign in instead.',
+      );
+    }
+
     currentUserNotifier.value = response.user;
     return response;
   }

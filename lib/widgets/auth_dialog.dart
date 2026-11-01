@@ -1,3 +1,5 @@
+import 'dart:io' show InternetAddress, Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -55,9 +57,41 @@ class _AuthDialogState extends State<AuthDialog> {
     super.dispose();
   }
 
+  /// Checks for common domain typos to prevent sending confirmation emails to misspelled accounts
+  String? _checkCommonEmailTypo(String email) {
+    final parts = email.split('@');
+    if (parts.length != 2) return null;
+    final domain = parts[1].toLowerCase().trim();
+
+    const typoMap = {
+      'gmial.com': 'gmail.com',
+      'gmaill.com': 'gmail.com',
+      'gamil.com': 'gmail.com',
+      'gmai.com': 'gmail.com',
+      'gmal.com': 'gmail.com',
+      'gmaild.com': 'gmail.com',
+      'gnail.com': 'gmail.com',
+      'yaho.com': 'yahoo.com',
+      'yahooo.com': 'yahoo.com',
+      'yaho.co': 'yahoo.com',
+      'hotmial.com': 'hotmail.com',
+      'hotmaill.com': 'hotmail.com',
+      'hotmale.com': 'hotmail.com',
+      'outlok.com': 'outlook.com',
+      'outloo.com': 'outlook.com',
+      'outlock.com': 'outlook.com',
+      'iclud.com': 'icloud.com',
+      'icoud.com': 'icloud.com',
+    };
+
+    return typoMap[domain];
+  }
+
   Future<void> _submit() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
 
     setState(() {
       _errorMessage = null;
@@ -72,14 +106,44 @@ class _AuthDialogState extends State<AuthDialog> {
       setState(() => _errorMessage = 'Please enter a valid email address.');
       return;
     }
+
+    final typo = _checkCommonEmailTypo(email);
+    if (typo != null) {
+      setState(() => _errorMessage =
+          'Did you mean @$typo? Please check your email for typos.');
+      return;
+    }
+
     if (password.length < 6) {
       setState(() => _errorMessage = 'Password must be at least 6 characters.');
       return;
     }
 
     setState(() => _isLoading = true);
-    final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+
+    // DNS pre-flight domain check (skips web & automated test environments)
+    final domain = email.split('@').last.toLowerCase().trim();
+    if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      try {
+        final lookup = await InternetAddress.lookup(domain)
+            .timeout(const Duration(seconds: 2));
+        if (lookup.isEmpty) {
+          setState(() {
+            _errorMessage =
+                'The domain "@$domain" does not exist. Please check your spelling.';
+            _isLoading = false;
+          });
+          return;
+        }
+      } catch (_) {
+        setState(() {
+          _errorMessage =
+              'The domain "@$domain" could not be reached. Please check for spelling mistakes.';
+          _isLoading = false;
+        });
+        return;
+      }
+    }
 
     try {
       if (_isSignUp) {
@@ -142,6 +206,42 @@ class _AuthDialogState extends State<AuthDialog> {
         _errorMessage = 'Enter your email above to receive a password reset link.';
       });
       return;
+    }
+
+    final typo = _checkCommonEmailTypo(email);
+    if (typo != null) {
+      setState(() => _errorMessage =
+          'Did you mean @$typo? Please check your email for typos.');
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    // DNS pre-flight domain check (skips web & automated test environments)
+    final domain = email.split('@').last.toLowerCase().trim();
+    if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      try {
+        final lookup = await InternetAddress.lookup(domain)
+            .timeout(const Duration(seconds: 2));
+        if (lookup.isEmpty) {
+          setState(() {
+            _errorMessage =
+                'The domain "@$domain" does not exist. Please check your spelling.';
+            _isLoading = false;
+          });
+          return;
+        }
+      } catch (_) {
+        setState(() {
+          _errorMessage =
+              'The domain "@$domain" could not be reached. Please check for spelling mistakes.';
+          _isLoading = false;
+        });
+        return;
+      }
     }
 
     setState(() {

@@ -85,4 +85,31 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
     expect(SupabaseService.instance.isAuthenticated, isFalse);
   });
+
+  testWidgets('Auth dialog intercepts common email typos before sending', (WidgetTester tester) async {
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Tap Profile button
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    // Enter a typo email like test@gmial.com
+    final emailField = find.byType(TextField).first;
+    await tester.enterText(emailField, 'test@gmial.com');
+
+    final passwordField = find.byType(TextField).last;
+    await tester.enterText(passwordField, 'secret123');
+
+    // Click Sign In
+    final submitButton = find.byType(ElevatedButton);
+    await tester.tap(submitButton);
+    await tester.pump();
+
+    // Verify warning is displayed
+    expect(
+      find.text('Did you mean @gmail.com? Please check your email for typos.'),
+      findsOneWidget,
+    );
+  });
 }
