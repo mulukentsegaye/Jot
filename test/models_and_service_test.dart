@@ -168,5 +168,45 @@ void main() {
       // Sign out again
       await service.signOut();
     });
+
+    test('Realtime stream emissions sync task creation and status changes', () async {
+      final project = await service.createProject('Sync Test Project');
+
+      // Listen to project tasks stream
+      final taskStream = service.streamTasks(project.id);
+      final emittedLists = <List<TaskItem>>[];
+      final sub = taskStream.listen((tasks) {
+        emittedLists.add(tasks);
+      });
+
+      // Allow initial stream emission
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Create task
+      final task = await service.createTask(
+        projectId: project.id,
+        content: 'Cross-platform sync task',
+        status: TaskStatus.idea,
+      );
+
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Advance to working on
+      await service.updateTaskStatus(
+        taskId: task.id,
+        newStatus: TaskStatus.workingOn,
+      );
+
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Verify task status updated in stream
+      expect(emittedLists.isNotEmpty, isTrue);
+      final lastEmitted = emittedLists.last;
+      final found = lastEmitted.firstWhere((t) => t.id == task.id);
+      expect(found.status, TaskStatus.workingOn);
+
+      await sub.cancel();
+      await service.deleteProject(project.id);
+    });
   });
 }

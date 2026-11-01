@@ -474,12 +474,34 @@ class SupabaseService {
       return newTask;
     }
 
-    final response = await client.from('tasks').insert({
+    final payload = <String, dynamic>{
       'project_id': projectId,
       'content': trimmed,
       'status': status.value,
-    }).select().single();
-    return TaskItem.fromJson(response);
+    };
+    if (client.auth.currentUser != null) {
+      payload['user_id'] = client.auth.currentUser!.id;
+    }
+
+    try {
+      final response = await client
+          .from('tasks')
+          .insert(payload)
+          .select()
+          .single();
+      return TaskItem.fromJson(response);
+    } catch (e) {
+      // Fallback gracefully if user_id column doesn't exist on remote table
+      if (payload.containsKey('user_id')) {
+        final fallback = await client.from('tasks').insert({
+          'project_id': projectId,
+          'content': trimmed,
+          'status': status.value,
+        }).select().single();
+        return TaskItem.fromJson(fallback);
+      }
+      rethrow;
+    }
   }
 
   Future<void> updateTaskStatus({

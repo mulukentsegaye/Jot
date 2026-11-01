@@ -21,6 +21,24 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final SupabaseService _supabase = SupabaseService.instance;
 
+  @override
+  void initState() {
+    super.initState();
+    _supabase.currentUserNotifier.addListener(_onAuthChanged);
+  }
+
+  @override
+  void dispose() {
+    _supabase.currentUserNotifier.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   Future<void> _createProject(String name) async {
     await _supabase.createProject(name);
   }
@@ -295,9 +313,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1200),
               child: StreamBuilder<List<Project>>(
+                key: ValueKey('projects-${_supabase.currentUser?.id ?? 'guest'}'),
                 stream: _supabase.streamProjects(),
                 builder: (context, projectSnapshot) {
                   return StreamBuilder<List<TaskItem>>(
+                    key: ValueKey('tasks-${_supabase.currentUser?.id ?? 'guest'}'),
                     stream: _supabase.streamAllTasks(),
                     builder: (context, taskSnapshot) {
                       final projects = projectSnapshot.data ?? [];

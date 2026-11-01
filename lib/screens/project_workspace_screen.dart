@@ -217,6 +217,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         : const Color(0xFFE4E4E7); // Zinc 200
 
     return StreamBuilder<List<TaskItem>>(
+      key: ValueKey('workspace-tasks-${widget.project.id}-${_supabase.currentUser?.id ?? 'guest'}'),
       stream: _supabase.streamTasks(widget.project.id),
       builder: (context, snapshot) {
         // Sync incoming realtime stream into optimistic local cache
