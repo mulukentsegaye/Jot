@@ -4,10 +4,25 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tada/models/project.dart';
 import 'package:tada/models/task_item.dart';
 import 'package:tada/services/supabase_service.dart';
+import 'package:tada/utils/uuid.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+
+  group('UUID Utility Tests', () {
+    test('generateUuid generates valid RFC 4122 v4 UUID format', () {
+      final uuidRegex = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      );
+      final id1 = generateUuid();
+      final id2 = generateUuid();
+
+      expect(uuidRegex.hasMatch(id1), isTrue);
+      expect(uuidRegex.hasMatch(id2), isTrue);
+      expect(id1, isNot(equals(id2)));
+    });
+  });
 
   group('Supabase User Constructor Check', () {
     test('User can be instantiated', () {

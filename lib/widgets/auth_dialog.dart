@@ -32,8 +32,10 @@ class AuthDialog extends StatefulWidget {
 
 class _AuthDialogState extends State<AuthDialog> {
   final SupabaseService _supabase = SupabaseService.instance;
+  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _otpController = TextEditingController();
 
   bool _isSignUp = false;
   bool _obscurePassword = true;
@@ -41,13 +43,16 @@ class _AuthDialogState extends State<AuthDialog> {
   bool _confirmationSent = false;
   String? _confirmedEmail;
   bool _isResending = false;
+  bool _isVerifyingOtp = false;
   String? _errorMessage;
   String? _successMessage;
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
@@ -82,6 +87,7 @@ class _AuthDialogState extends State<AuthDialog> {
   }
 
   Future<void> _submit() async {
+    final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
     final nav = Navigator.of(context);
@@ -141,7 +147,11 @@ class _AuthDialogState extends State<AuthDialog> {
 
     try {
       if (_isSignUp) {
-        final res = await _supabase.signUp(email: email, password: password);
+        final res = await _supabase.signUp(
+          email: email,
+          password: password,
+          name: name.isNotEmpty ? name : null,
+        );
         if (!mounted) return;
 
         if (res.user == null) {
@@ -165,10 +175,12 @@ class _AuthDialogState extends State<AuthDialog> {
 
         if (res.session != null) {
           nav.pop();
+          final displayName =
+              res.user?.displayName ?? (name.isNotEmpty ? name : email);
           messenger.showSnackBar(
             SnackBar(
               content: Text(
-                'Account created and signed in as $email',
+                'Account created and signed in as $displayName',
                 style: GoogleFonts.inter(),
               ),
               backgroundColor: const Color(0xFF18181B),
@@ -186,10 +198,11 @@ class _AuthDialogState extends State<AuthDialog> {
           throw const AuthException('Sign in failed. Invalid response from the server.');
         }
         nav.pop();
+        final displayName = res.user?.displayName ?? email;
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              'Signed in as $email',
+              'Signed in as $displayName',
               style: GoogleFonts.inter(),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -327,6 +340,56 @@ class _AuthDialogState extends State<AuthDialog> {
     }
   }
 
+  Future<void> _verifyOtp() async {
+    final code = _otpController.text.trim();
+    if (code.isEmpty || _confirmedEmail == null) {
+      setState(() {
+        _errorMessage = 'Please enter the 6-digit code from your email.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isVerifyingOtp = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
+    try {
+      final res = await _supabase.verifyEmailOtp(
+        email: _confirmedEmail!,
+        token: code,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Email verified! Signed in as ${res.user?.email ?? _confirmedEmail}',
+            style: GoogleFonts.inter(color: Colors.white),
+          ),
+          backgroundColor: const Color(0xFF18181B),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
+        setState(() {
+          _errorMessage = 'Verification failed: $cleanError';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isVerifyingOtp = false);
+      }
+    }
+  }
+
   Widget _buildConfirmationSentView(bool isDark, Color borderColor) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -414,6 +477,97 @@ class _AuthDialogState extends State<AuthDialog> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        // In-app 6-digit code verification option
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF18181B) : const Color(0xFFF4F4F5),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Or enter the 6-digit code from your email:',
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _otpController,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      maxLength: 6,
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 4,
+                      ),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: '123456',
+                        hintStyle: GoogleFonts.jetBrainsMono(
+                          fontSize: 13,
+                          letterSpacing: 2,
+                          color: isDark ? Colors.white30 : Colors.black38,
+                        ),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 9,
+                          horizontal: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      onSubmitted: (_) => _verifyOtp(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isDark ? Colors.white : Colors.black,
+                      foregroundColor: isDark ? Colors.black : Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    onPressed: _isVerifyingOtp ? null : _verifyOtp,
+                    child: _isVerifyingOtp
+                        ? SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: isDark ? Colors.black : Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Verify',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         if (_successMessage != null) ...[
           const SizedBox(height: 12),
           Text(
@@ -452,6 +606,7 @@ class _AuthDialogState extends State<AuthDialog> {
             setState(() {
               _confirmationSent = false;
               _isSignUp = false;
+              _nameController.clear();
               _passwordController.clear();
               _errorMessage = null;
               _successMessage = null;
@@ -697,6 +852,45 @@ class _AuthDialogState extends State<AuthDialog> {
 
               const SizedBox(height: 16),
 
+              // Name Input Field (Only in Create Account mode)
+              if (_isSignUp) ...[
+                Text(
+                  'Name',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white70 : Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  key: const ValueKey('auth_name_field'),
+                  controller: _nameController,
+                  keyboardType: TextInputType.name,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  style: GoogleFonts.inter(fontSize: 13),
+                  decoration: InputDecoration(
+                    prefixIcon: Icon(
+                      AppIcons.user,
+                      size: 16,
+                      color: isDark ? Colors.white54 : Colors.black45,
+                    ),
+                    hintText: 'e.g. Alex Johnson',
+                    hintStyle: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: isDark ? Colors.white30 : Colors.black38,
+                    ),
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // Email Input Field
               Text(
                 'Email',
@@ -708,9 +902,10 @@ class _AuthDialogState extends State<AuthDialog> {
               ),
               const SizedBox(height: 6),
               TextField(
+                key: const ValueKey('auth_email_field'),
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
-                autofocus: true,
+                textInputAction: TextInputAction.next,
                 style: GoogleFonts.inter(fontSize: 13),
                 decoration: InputDecoration(
                   prefixIcon: Icon(
@@ -761,8 +956,10 @@ class _AuthDialogState extends State<AuthDialog> {
               ),
               const SizedBox(height: 6),
               TextField(
+                key: const ValueKey('auth_password_field'),
                 controller: _passwordController,
                 obscureText: _obscurePassword,
+                textInputAction: TextInputAction.done,
                 style: GoogleFonts.inter(fontSize: 13),
                 decoration: InputDecoration(
                   prefixIcon: Icon(
@@ -956,8 +1153,9 @@ class UserProfileDialog extends StatelessWidget {
     final bg = isDark ? const Color(0xFF141416) : Colors.white;
     final borderColor =
         isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
-    final email = user?.email ?? 'User';
-    final initial = email.isNotEmpty ? email[0].toUpperCase() : 'U';
+    final displayName = user?.displayName ?? 'User';
+    final email = user?.email ?? '';
+    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
     final isLive = supabase.isLiveSupabase;
 
     return AlertDialog(
@@ -1027,7 +1225,7 @@ class UserProfileDialog extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          email,
+                          displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.inter(
@@ -1035,6 +1233,18 @@ class UserProfileDialog extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        if (email.isNotEmpty && email != displayName) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: isDark ? Colors.white60 : Colors.black54,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 4),
                         Row(
                           children: [

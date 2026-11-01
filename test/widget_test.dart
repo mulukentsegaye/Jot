@@ -48,12 +48,19 @@ void main() {
     await tester.tap(find.text('Create Account').first);
     await tester.pumpAndSettle();
 
-    // Fill in credentials using TextField indices
-    final emailField = find.byType(TextField).first;
+    // Verify Name field is present with placeholder
+    final nameField = find.byKey(const ValueKey('auth_name_field'));
+    expect(nameField, findsOneWidget);
+    final nameWidget = tester.widget<TextField>(nameField);
+    expect(nameWidget.decoration?.hintText, 'e.g. Alex Johnson');
+    await tester.enterText(nameField, 'Alex Johnson');
+
+    // Fill in email and password
+    final emailField = find.byKey(const ValueKey('auth_email_field'));
     expect(emailField, findsOneWidget);
     await tester.enterText(emailField, 'testuser@example.com');
 
-    final passwordField = find.byType(TextField).last;
+    final passwordField = find.byKey(const ValueKey('auth_password_field'));
     expect(passwordField, findsOneWidget);
     await tester.enterText(passwordField, 'secret123');
 
@@ -177,5 +184,37 @@ void main() {
     // Verify Dismissible only allows endToStart (swipe left to delete)
     final dismissible = tester.widget<Dismissible>(find.byType(Dismissible));
     expect(dismissible.direction, DismissDirection.endToStart);
+  });
+
+  testWidgets('Quick add idea does not duplicate and clears input', (WidgetTester tester) async {
+    final project = Project(
+      id: 'p-quick-add',
+      name: 'Quick Add Workspace',
+      createdAt: DateTime.now(),
+      activeTaskCount: 0,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectWorkspaceScreen(project: project),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Find the quick-add textfield
+    final inputField = find.byType(TextField);
+    expect(inputField, findsOneWidget);
+
+    // Enter a new unique idea and submit
+    await tester.enterText(inputField, 'Zero duplicate unique idea');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    // Verify task appears exactly ONCE (no duplication)
+    expect(find.text('Zero duplicate unique idea'), findsOneWidget);
+
+    // Verify input textfield was cleared
+    final textFieldWidget = tester.widget<TextField>(inputField);
+    expect(textFieldWidget.controller?.text, isEmpty);
   });
 }

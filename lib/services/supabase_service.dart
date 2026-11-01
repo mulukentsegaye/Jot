@@ -307,11 +307,12 @@ class SupabaseService {
     return response;
   }
 
-  /// Real Supabase sign up with email and password.
+  /// Real Supabase sign up with email, password, and optional display name.
   /// Sends verification email via Supabase Auth when email confirmation is active.
   Future<AuthResponse> signUp({
     required String email,
     required String password,
+    String? name,
   }) async {
     final cleanEmail = email.trim();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
@@ -327,9 +328,17 @@ class SupabaseService {
       );
     }
 
+    final trimmedName = name?.trim();
+    final metadata = <String, dynamic>{};
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      metadata['name'] = trimmedName;
+      metadata['full_name'] = trimmedName;
+    }
+
     final response = await client.auth.signUp(
       email: cleanEmail,
       password: password,
+      data: metadata.isNotEmpty ? metadata : null,
     );
 
     // If an account already exists with this email, Supabase returns a user with empty identities list
@@ -355,6 +364,47 @@ class SupabaseService {
     }
 
     return response;
+  }
+
+  /// Updates current user's display name in Supabase user metadata
+  Future<User?> updateDisplayName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return currentUser;
+
+    if (!isLiveSupabase) {
+      if (_mockUser != null) {
+        final existingMeta =
+            Map<String, dynamic>.from(_mockUser!.userMetadata ?? {});
+        existingMeta['name'] = trimmed;
+        existingMeta['full_name'] = trimmed;
+        _mockUser = User(
+          id: _mockUser!.id,
+          appMetadata: _mockUser!.appMetadata,
+          userMetadata: existingMeta,
+          aud: _mockUser!.aud,
+          createdAt: _mockUser!.createdAt,
+          email: _mockUser!.email,
+        );
+        currentUserNotifier.value = _mockUser;
+      }
+      return currentUser;
+    }
+
+    final response = await client.auth.updateUser(
+      UserAttributes(
+        data: {'name': trimmed, 'full_name': trimmed},
+      ),
+    );
+    if (response.user != null) {
+      currentUserNotifier.value = response.user;
+    }
+    return response.user;
+  }
+
+  @visibleForTesting
+  void setMockUserForTesting(User? user) {
+    _mockUser = user;
+    currentUserNotifier.value = user;
   }
 
   /// Sign out from Supabase
@@ -404,6 +454,43 @@ class SupabaseService {
       type: OtpType.signup,
       email: cleanEmail,
     );
+  }
+
+  /// Verify OTP token (6-digit code) sent via email during signup
+  Future<AuthResponse> verifyEmailOtp({
+    required String email,
+    required String token,
+  }) async {
+    final cleanEmail = email.trim();
+    final cleanToken = token.trim();
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+      throw ArgumentError('Please enter a valid email address.');
+    }
+    if (cleanToken.isEmpty) {
+      throw ArgumentError('Please enter the verification code.');
+    }
+
+    if (!isLiveSupabase) {
+      throw const AuthException(
+        'Cannot reach live Supabase backend. Please check your .env configuration.',
+      );
+    }
+
+    final response = await client.auth.verifyOTP(
+      type: OtpType.signup,
+      token: cleanToken,
+      email: cleanEmail,
+    );
+
+    if (response.user == null) {
+      throw const AuthException('Verification failed: Invalid or expired code.');
+    }
+
+    if (response.session != null) {
+      currentUserNotifier.value = response.user;
+    }
+
+    return response;
   }
 
   // ---------------------------------------------------------------------------
@@ -603,5 +690,26 @@ extension _ConcatStreamExtension<T> on Stream<T> {
     controller.onListen = subscribeNext;
     controller.onCancel = () => currentSubscription?.cancel();
     return controller.stream;
+  }
+}
+
+/// Convenience extension on Supabase [User] to resolve a clean display name
+extension UserExtension on User {
+  String get displayName {
+    final meta = userMetadata;
+    if (meta != null) {
+      final name = meta['name'] ?? meta['full_name'] ?? meta['display_name'];
+      if (name is String && name.trim().isNotEmpty) {
+        return name.trim();
+      }
+    }
+    if (email != null && email!.isNotEmpty) {
+      final parts = email!.split('@');
+      if (parts.isNotEmpty && parts.first.isNotEmpty) {
+        return parts.first;
+      }
+      return email!;
+    }
+    return 'User';
   }
 }

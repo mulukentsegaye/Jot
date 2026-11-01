@@ -234,13 +234,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     valueListenable: _supabase.currentUserNotifier,
                     builder: (context, user, _) {
                       final isAuthenticated = user != null;
+                      final displayName = user?.displayName ?? 'User';
                       final email = user?.email ?? '';
                       final initial =
-                          email.isNotEmpty ? email[0].toUpperCase() : 'U';
+                          displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
 
                       return Tooltip(
                         message: isAuthenticated
-                            ? 'Account ($email)'
+                            ? (email.isNotEmpty && email != displayName
+                                ? 'Account ($displayName • $email)'
+                                : 'Account ($displayName)')
                             : 'Sign In / Account',
                         child: InkWell(
                           borderRadius: BorderRadius.circular(6),
@@ -291,9 +294,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   const SizedBox(width: 6),
                                   ConstrainedBox(
                                     constraints:
-                                        const BoxConstraints(maxWidth: 110),
+                                        const BoxConstraints(maxWidth: 120),
                                     child: Text(
-                                      email,
+                                      displayName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.inter(
