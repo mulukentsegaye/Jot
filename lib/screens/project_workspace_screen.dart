@@ -319,18 +319,21 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                             isLabelVisible: testedTasks.isNotEmpty,
                             label: Text(
                               '${testedTasks.length}',
-                              style: GoogleFonts.jetBrainsMono(fontSize: 9),
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 9,
+                                color: isDark ? Colors.black : Colors.white,
+                              ),
                             ),
                             backgroundColor: isDark
-                                ? Colors.redAccent
-                                : Colors.red.shade700,
+                                ? Colors.white
+                                : Colors.black,
                             child: Icon(
                               AppIcons.trash,
                               size: 17,
                               color: testedTasks.isNotEmpty
                                   ? (isDark
-                                      ? Colors.redAccent
-                                      : Colors.red.shade700)
+                                      ? Colors.white70
+                                      : Colors.black87)
                                   : (isDark ? Colors.white24 : Colors.black26),
                             ),
                           ),
@@ -343,8 +346,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                             size: 15,
                             color: testedTasks.isNotEmpty
                                 ? (isDark
-                                    ? Colors.redAccent
-                                    : Colors.red.shade700)
+                                    ? Colors.white70
+                                    : Colors.black87)
                                 : (isDark ? Colors.white24 : Colors.black26),
                           ),
                           label: Text(
@@ -354,8 +357,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                               fontWeight: FontWeight.w600,
                               color: testedTasks.isNotEmpty
                                   ? (isDark
-                                      ? Colors.redAccent
-                                      : Colors.red.shade700)
+                                      ? Colors.white70
+                                      : Colors.black87)
                                   : (isDark ? Colors.white24 : Colors.black26),
                             ),
                           ),

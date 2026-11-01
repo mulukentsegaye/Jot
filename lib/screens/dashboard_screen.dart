@@ -135,8 +135,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 height: 7,
                                 decoration: BoxDecoration(
                                   color: isLive
-                                      ? const Color(0xFF22C55E) // Green
-                                      : const Color(0xFFEAB308), // Amber (local/offline)
+                                      ? (isDark ? Colors.white : Colors.black)
+                                      : (isDark
+                                          ? const Color(0xFF71717A)
+                                          : const Color(0xFFA1A1AA)),
                                   shape: BoxShape.circle,
                                 ),
                               ),

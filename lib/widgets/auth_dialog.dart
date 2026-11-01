@@ -154,7 +154,7 @@ class _AuthDialogState extends State<AuthDialog> {
                   : 'Account created and signed in as $email',
               style: GoogleFonts.inter(),
             ),
-            backgroundColor: const Color(0xFF16A34A),
+            backgroundColor: const Color(0xFF18181B),
           ),
         );
       } else {
@@ -167,7 +167,7 @@ class _AuthDialogState extends State<AuthDialog> {
               'Signed in as $email',
               style: GoogleFonts.inter(),
             ),
-            backgroundColor: const Color(0xFF16A34A),
+            backgroundColor: const Color(0xFF18181B),
           ),
         );
       }
@@ -784,8 +784,10 @@ class UserProfileDialog extends StatelessWidget {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: isLive
-                                    ? const Color(0xFF22C55E)
-                                    : const Color(0xFFEAB308),
+                                    ? (isDark ? Colors.white : Colors.black)
+                                    : (isDark
+                                        ? const Color(0xFF71717A)
+                                        : const Color(0xFFA1A1AA)),
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -847,17 +849,15 @@ class UserProfileDialog extends StatelessWidget {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: isDark
-                    ? const Color(0xFF271A1A)
-                    : const Color(0xFFFEE2E2),
-                foregroundColor: const Color(0xFFEF4444),
+                    ? const Color(0xFF1E1E22)
+                    : const Color(0xFFF4F4F5),
+                foregroundColor: isDark ? Colors.white70 : Colors.black87,
                 elevation: 0,
                 minimumSize: const Size.fromHeight(38),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
                   side: BorderSide(
-                    color: isDark
-                        ? const Color(0xFF7F1D1D)
-                        : const Color(0xFFFCA5A5),
+                    color: borderColor,
                     width: 1,
                   ),
                 ),

@@ -17,6 +17,47 @@ class TaskTile extends StatelessWidget {
     required this.onDelete,
   });
 
+  Widget _buildStatusIcon(TaskStatus status, bool isDark) {
+    switch (status) {
+      case TaskStatus.tested:
+        return Tooltip(
+          message: 'Tested',
+          child: Icon(
+            AppIcons.taskAlt,
+            size: 18,
+            color: isDark ? Colors.white : Colors.black,
+          ),
+        );
+      case TaskStatus.done:
+        return Tooltip(
+          message: 'Done',
+          child: Icon(
+            AppIcons.checkCircle,
+            size: 18,
+            color: isDark ? Colors.white : Colors.black,
+          ),
+        );
+      case TaskStatus.workingOn:
+        return Tooltip(
+          message: 'Working On',
+          child: Icon(
+            Icons.radio_button_checked,
+            size: 18,
+            color: isDark ? Colors.white60 : Colors.black54,
+          ),
+        );
+      case TaskStatus.idea:
+        return Tooltip(
+          message: 'Idea',
+          child: Icon(
+            Icons.radio_button_unchecked,
+            size: 18,
+            color: isDark ? Colors.white38 : Colors.black38,
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -30,7 +71,11 @@ class TaskTile extends StatelessWidget {
         ? const Color(0xFF121214)
         : const Color(0xFFFFFFFF);
 
-    final isFinished = task.status.isCompleted;
+    final swipeBg = isDark
+        ? const Color(0xFF1E1E22)
+        : const Color(0xFFF4F4F5);
+
+    final swipeTextColor = isDark ? Colors.white : Colors.black;
 
     return Dismissible(
       key: ValueKey('task-${task.id}'),
@@ -46,8 +91,9 @@ class TaskTile extends StatelessWidget {
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF14532D) : const Color(0xFFDCFCE7),
+          color: swipeBg,
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: borderColor, width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -55,7 +101,7 @@ class TaskTile extends StatelessWidget {
             Icon(
               AppIcons.arrowRight,
               size: 18,
-              color: isDark ? Colors.greenAccent : const Color(0xFF15803D),
+              color: swipeTextColor,
             ),
             const SizedBox(width: 8),
             Text(
@@ -63,7 +109,7 @@ class TaskTile extends StatelessWidget {
               style: GoogleFonts.inter(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: isDark ? Colors.greenAccent : const Color(0xFF15803D),
+                color: swipeTextColor,
               ),
             ),
           ],
@@ -73,8 +119,9 @@ class TaskTile extends StatelessWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF7F1D1D) : const Color(0xFFFEE2E2),
+          color: swipeBg,
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: borderColor, width: 1),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -84,14 +131,14 @@ class TaskTile extends StatelessWidget {
               style: GoogleFonts.inter(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: isDark ? Colors.redAccent : const Color(0xFFB91C1C),
+                color: swipeTextColor,
               ),
             ),
             const SizedBox(width: 8),
             Icon(
               AppIcons.trash,
               size: 18,
-              color: isDark ? Colors.redAccent : const Color(0xFFB91C1C),
+              color: swipeTextColor,
             ),
           ],
         ),
@@ -106,74 +153,76 @@ class TaskTile extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Advance Arrow Button (Single tap to advance stage)
-                IconButton(
-                  icon: Icon(
-                    AppIcons.arrowRight,
-                    size: 18,
-                    color: isFinished
-                        ? (isDark ? Colors.white38 : Colors.black38)
-                        : (isDark ? Colors.white : Colors.black87),
-                  ),
-                  tooltip: task.status == TaskStatus.tested
-                      ? 'Already in final stage'
-                      : 'Advance to ${task.status.next.label}',
-                  splashRadius: 18,
-                  onPressed: task.status == TaskStatus.tested
-                      ? null
-                      : () => onAdvance(task),
-                ),
-                const SizedBox(width: 6),
+                // Status icon describing the current stage (Done, Tested, Working On, Idea)
+                _buildStatusIcon(task.status, isDark),
+                const SizedBox(width: 12),
 
-                // Task Content Text
+                // Clean task content text (always clean and readable, never strikethrough)
                 Expanded(
                   child: Text(
                     task.content,
                     style: GoogleFonts.inter(
                       fontSize: 14,
                       height: 1.4,
-                      color: isFinished
-                          ? (isDark ? Colors.white38 : Colors.black38)
-                          : (isDark ? Colors.white : Colors.black),
-                      decoration: isFinished
-                          ? TextDecoration.lineThrough
-                          : TextDecoration.none,
-                      decorationColor: isDark ? Colors.white38 : Colors.black38,
+                      color: isDark ? Colors.white : Colors.black,
+                      decoration: TextDecoration.none,
                     ),
                   ),
                 ),
 
                 const SizedBox(width: 8),
 
-                // Instant Finish Checkmark Button
-                IconButton(
-                  icon: Icon(
-                    AppIcons.check,
-                    size: 18,
-                    color: task.status == TaskStatus.tested
-                        ? (isDark ? Colors.greenAccent : const Color(0xFF16A34A))
-                        : (isDark ? Colors.white54 : Colors.black45),
+                // Advance Arrow Button (Single tap to advance stage)
+                if (task.status != TaskStatus.tested)
+                  IconButton(
+                    icon: Icon(
+                      AppIcons.arrowRight,
+                      size: 17,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                    tooltip: 'Advance to ${task.status.next.label}',
+                    splashRadius: 18,
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(),
+                    onPressed: () => onAdvance(task),
                   ),
-                  tooltip: task.status == TaskStatus.tested
-                      ? 'Tested'
-                      : 'Mark Done / Tested',
-                  splashRadius: 18,
-                  onPressed: () => onFinish(task),
-                ),
+
+                // Instant Finish Checkmark Button (if not already tested)
+                if (task.status != TaskStatus.tested) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: Icon(
+                      AppIcons.check,
+                      size: 17,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
+                    tooltip: task.status == TaskStatus.done
+                        ? 'Advance to Tested'
+                        : 'Mark Done',
+                    splashRadius: 18,
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(),
+                    onPressed: () => onFinish(task),
+                  ),
+                ],
+
+                const SizedBox(width: 4),
 
                 // Instant Delete Trash Button
                 IconButton(
                   icon: Icon(
                     AppIcons.trash,
-                    size: 17,
+                    size: 16,
                     color: isDark ? Colors.white38 : Colors.black38,
                   ),
-                  tooltip: 'Delete immediately',
+                  tooltip: 'Delete',
                   splashRadius: 18,
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(),
                   onPressed: () => onDelete(task),
                 ),
               ],

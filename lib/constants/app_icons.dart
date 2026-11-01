@@ -22,4 +22,6 @@ class AppIcons {
   static const IconData lock = Icons.lock_outline_rounded;
   static const IconData visibility = Icons.visibility_outlined;
   static const IconData visibilityOff = Icons.visibility_off_outlined;
+  static const IconData checkCircle = Icons.check_circle_outline_rounded;
+  static const IconData taskAlt = Icons.task_alt_rounded;
 }
