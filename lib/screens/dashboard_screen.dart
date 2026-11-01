@@ -7,6 +7,7 @@ import '../models/task_item.dart';
 import '../services/supabase_service.dart';
 import '../widgets/auth_dialog.dart';
 import '../widgets/new_project_card.dart';
+import '../widgets/profile_sidebar.dart';
 import 'project_workspace_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -19,6 +20,7 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final SupabaseService _supabase = SupabaseService.instance;
   late Stream<List<Project>> _projectsStream;
   late Stream<List<TaskItem>> _tasksStream;
@@ -97,7 +99,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : const Color(0xFFE4E4E7); // Zinc 200
 
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: theme.scaffoldBackgroundColor,
+      endDrawer: ProfileSidebar(onToggleTheme: widget.onToggleTheme),
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(60),
         child: Container(
@@ -246,91 +250,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 : 'Account ($displayName)')
                             : 'Sign In / Account',
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: () => showAuthOrProfileDialog(context),
-                          child: Container(
-                            height: 30,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: isAuthenticated
-                                  ? (isDark
-                                      ? const Color(0xFF1E1E22)
-                                      : const Color(0xFFF4F4F5))
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: isAuthenticated
-                                    ? (isDark
-                                        ? const Color(0xFF3F3F46)
-                                        : const Color(0xFFD4D4D8))
-                                    : borderColor,
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isAuthenticated) ...[
-                                  Container(
-                                    width: 18,
-                                    height: 18,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color:
-                                          isDark ? Colors.white : Colors.black,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      initial,
-                                      style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? Colors.black
-                                            : Colors.white,
-                                      ),
+                          borderRadius:
+                              BorderRadius.circular(isAuthenticated ? 16 : 6),
+                          onTap: () {
+                            if (isAuthenticated) {
+                              _scaffoldKey.currentState?.openEndDrawer();
+                            } else {
+                              showAuthOrProfileDialog(context);
+                            }
+                          },
+                          child: isAuthenticated
+                              ? Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isDark ? Colors.white : Colors.black,
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF3F3F46)
+                                          : const Color(0xFFD4D4D8),
+                                      width: 1.5,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 120),
-                                    child: Text(
-                                      displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    initial,
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? Colors.black
+                                          : Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : Container(
+                                  height: 30,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.transparent,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: borderColor,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        AppIcons.user,
+                                        size: 15,
                                         color: isDark
-                                            ? Colors.white
+                                            ? Colors.white70
                                             : Colors.black87,
                                       ),
-                                    ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Profile',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                          color: isDark
+                                              ? Colors.white70
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ] else ...[
-                                  Icon(
-                                    AppIcons.user,
-                                    size: 15,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.black87,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'Profile',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark
-                                          ? Colors.white70
-                                          : Colors.black87,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
+                                ),
                         ),
                       );
                     },

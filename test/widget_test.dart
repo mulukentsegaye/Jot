@@ -219,7 +219,7 @@ void main() {
     expect(textFieldWidget.controller?.text, isEmpty);
   });
 
-  testWidgets('Signed in profile displays user name on dashboard and in profile dialog', (WidgetTester tester) async {
+  testWidgets('Signed in profile displays avatar icon on dashboard and opens sidebar on tap', (WidgetTester tester) async {
     final mockUser = User(
       id: 'user-alex-123',
       appMetadata: const {},
@@ -238,18 +238,23 @@ void main() {
     await tester.pumpWidget(const TaDaApp());
     await tester.pumpAndSettle();
 
-    // Verify dashboard displays name instead of the whole email
-    expect(find.text('Alex Johnson'), findsOneWidget);
+    // Verify dashboard displays avatar icon (initial 'A') instead of text or email
+    expect(find.text('A'), findsOneWidget);
+    expect(find.text('Alex Johnson'), findsNothing);
     expect(find.text('alex.johnson.developer@example.com'), findsNothing);
 
-    // Tap account button to open UserProfileDialog
-    await tester.tap(find.text('Alex Johnson'));
+    // Tap avatar icon to open Profile & Settings sidebar
+    await tester.tap(find.text('A'));
     await tester.pumpAndSettle();
 
-    // Verify Profile Dialog shows name prominently and email as subtitle
-    expect(find.text('Account Profile'), findsOneWidget);
-    expect(find.text('Alex Johnson'), findsWidgets);
-    expect(find.text('alex.johnson.developer@example.com'), findsOneWidget);
+    // Verify Sidebar displays user name, email, account info and settings
+    expect(find.text('Account & Settings'), findsOneWidget);
+    expect(find.text('Alex Johnson'), findsOneWidget);
+    expect(find.text('alex.johnson.developer@example.com'), findsWidgets);
+    expect(find.text('ACCOUNT INFORMATION'), findsOneWidget);
+    expect(find.text('SETTINGS'), findsOneWidget);
+    expect(find.text('Theme Mode'), findsOneWidget);
+    expect(find.text('Backend Sync'), findsOneWidget);
 
     // Sign out to clean up
     await tester.tap(find.text('Sign Out'));
@@ -257,6 +262,6 @@ void main() {
 
     // Returns cleanly to dashboard with Profile button
     expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('Alex Johnson'), findsNothing);
+    expect(find.text('A'), findsNothing);
   });
 }
