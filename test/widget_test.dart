@@ -63,14 +63,17 @@ void main() {
     await tester.tap(submitButton);
     await tester.pumpAndSettle();
 
-    // In unconfigured test environment, it displays the informative error banner instead of faking user
+    // Both the in-dialog error banner and floating SnackBar alert the user with the failure
     expect(
-      find.textContaining('Cannot reach live Supabase backend', skipOffstage: false),
-      findsOneWidget,
+      find.textContaining('Account failed to create', skipOffstage: false),
+      findsWidgets,
     );
+    // User is definitely NOT authenticated or treated as created
+    expect(SupabaseService.instance.isAuthenticated, isFalse);
+    expect(SupabaseService.instance.currentUser, isNull);
 
-    // Tap Continue as Guest to dismiss
-    await tester.tap(find.text('Continue as Guest'));
+    // Tap Close icon to dismiss dialog
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     // Returns cleanly to dashboard

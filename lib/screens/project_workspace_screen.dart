@@ -7,6 +7,7 @@ import '../constants/app_icons.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../services/supabase_service.dart';
+import '../utils/uuid.dart';
 import '../widgets/task_tile.dart';
 
 class ProjectWorkspaceScreen extends StatefulWidget {
@@ -28,9 +29,14 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   final FocusNode _quickAddFocusNode = FocusNode();
 
   late TabController _tabController;
+  late Stream<List<TaskItem>> _tasksStream;
 
-  // Local optimistic state cache
-  List<TaskItem>? _optimisticTasks;
+  // Track pending optimistic operations without mutation leaks
+  final List<TaskItem> _pendingTasks = [];
+  final Map<String, TaskStatus> _pendingStatusOverrides = {};
+  final Set<String> _pendingDeletions = {};
+
+  bool _isSubmittingTask = false;
 
   bool get _isDesktopPlatform {
     if (kIsWeb) return true;
@@ -41,6 +47,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _initStream();
+    _supabase.currentUserNotifier.addListener(_onAuthChanged);
 
     // Auto-focus quick-add field on desktop for rapid-fire task entry
     if (_isDesktopPlatform) {
@@ -50,8 +58,21 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     }
   }
 
+  void _initStream() {
+    _tasksStream = _supabase.streamTasks(widget.project.id);
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      setState(() {
+        _initStream();
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _supabase.currentUserNotifier.removeListener(_onAuthChanged);
     _quickAddController.dispose();
     _quickAddFocusNode.dispose();
     _tabController.dispose();
@@ -64,15 +85,15 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
 
   void _onQuickAddSubmit(String value) {
     final text = value.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isSubmittingTask) return;
 
-    // Immediately clear text field and preserve focus for rapid-fire entries
+    _isSubmittingTask = true;
     _quickAddController.clear();
     _quickAddFocusNode.requestFocus();
 
-    final tempId = 'optimistic-${DateTime.now().microsecondsSinceEpoch}';
-    final optimisticTask = TaskItem(
-      id: tempId,
+    final newId = generateUuid();
+    final newTask = TaskItem(
+      id: newId,
       projectId: widget.project.id,
       content: text,
       status: TaskStatus.idea,
@@ -80,38 +101,47 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     );
 
     setState(() {
-      _optimisticTasks ??= [];
-      _optimisticTasks!.insert(0, optimisticTask);
+      _pendingTasks.insert(0, newTask);
     });
 
     _supabase
         .createTask(
+      id: newId,
       projectId: widget.project.id,
       content: text,
       status: TaskStatus.idea,
     )
-        .then((realTask) {
+        .then((savedTask) {
       if (mounted) {
-        setState(() {
-          final index =
-              _optimisticTasks?.indexWhere((t) => t.id == tempId) ?? -1;
-          if (index != -1) {
-            _optimisticTasks![index] = realTask;
-          }
-        });
+        if (savedTask.id != newId) {
+          setState(() {
+            _pendingTasks.removeWhere((t) => t.id == newId);
+            _pendingTasks.insert(0, savedTask);
+          });
+        }
       }
     }).catchError((error) {
       if (mounted) {
         setState(() {
-          _optimisticTasks?.removeWhere((t) => t.id == tempId);
+          _pendingTasks.removeWhere((t) => t.id == newId);
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to add task: $error'),
-            backgroundColor: Colors.redAccent,
+            content: Text(
+              'Failed to add idea: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              style: GoogleFonts.inter(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+            ),
           ),
         );
       }
+    }).whenComplete(() {
+      _isSubmittingTask = false;
     });
   }
 
@@ -120,11 +150,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     if (task.status == nextStatus) return;
 
     setState(() {
-      final index =
-          _optimisticTasks?.indexWhere((t) => t.id == task.id) ?? -1;
-      if (index != -1) {
-        _optimisticTasks![index] = task.copyWith(status: nextStatus);
-      }
+      _pendingStatusOverrides[task.id] = nextStatus;
     });
 
     _supabase
@@ -132,12 +158,22 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         .catchError((error) {
       if (mounted) {
         setState(() {
-          final index =
-              _optimisticTasks?.indexWhere((t) => t.id == task.id) ?? -1;
-          if (index != -1) {
-            _optimisticTasks![index] = task; // revert
-          }
+          _pendingStatusOverrides.remove(task.id);
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to update task: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              style: GoogleFonts.inter(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+            ),
+          ),
+        );
       }
     });
   }
@@ -149,11 +185,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         : TaskStatus.done;
 
     setState(() {
-      final index =
-          _optimisticTasks?.indexWhere((t) => t.id == task.id) ?? -1;
-      if (index != -1) {
-        _optimisticTasks![index] = task.copyWith(status: targetStatus);
-      }
+      _pendingStatusOverrides[task.id] = targetStatus;
     });
 
     _supabase
@@ -161,29 +193,51 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         .catchError((error) {
       if (mounted) {
         setState(() {
-          final index =
-              _optimisticTasks?.indexWhere((t) => t.id == task.id) ?? -1;
-          if (index != -1) {
-            _optimisticTasks![index] = task; // revert
-          }
+          _pendingStatusOverrides.remove(task.id);
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to complete task: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              style: GoogleFonts.inter(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+            ),
+          ),
+        );
       }
     });
   }
 
   void _deleteTask(TaskItem task) {
-    final originalIndex =
-        _optimisticTasks?.indexWhere((t) => t.id == task.id) ?? -1;
-
     setState(() {
-      _optimisticTasks?.removeWhere((t) => t.id == task.id);
+      _pendingDeletions.add(task.id);
+      _pendingTasks.removeWhere((t) => t.id == task.id);
     });
 
     _supabase.deleteTask(task.id).catchError((error) {
-      if (mounted && originalIndex != -1) {
+      if (mounted) {
         setState(() {
-          _optimisticTasks?.insert(originalIndex, task); // revert
+          _pendingDeletions.remove(task.id);
         });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to delete task: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              style: GoogleFonts.inter(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+            ),
+          ),
+        );
       }
     });
   }
@@ -198,31 +252,61 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         : const Color(0xFFE4E4E7); // Zinc 200
 
     return StreamBuilder<List<TaskItem>>(
-      key: ValueKey('workspace-tasks-${widget.project.id}-${_supabase.currentUser?.id ?? 'guest'}'),
-      stream: _supabase.streamTasks(widget.project.id),
+      stream: _tasksStream,
       builder: (context, snapshot) {
-        // Sync incoming realtime stream into optimistic local cache
-        if (snapshot.hasData) {
-          final serverTasks = snapshot.data!;
-          final optimisticOnly = (_optimisticTasks ?? [])
-              .where((t) => t.id.startsWith('optimistic-'))
-              .toList();
+        final serverTasks = snapshot.data ?? [];
 
-          _optimisticTasks = [...optimisticOnly, ...serverTasks];
+        // Build deduplicated task map:
+        final Map<String, TaskItem> mergedMap = {};
+
+        // 1. Process server tasks
+        for (final t in serverTasks) {
+          // If server already contains our pending task, clear it from pending
+          _pendingTasks.removeWhere((p) => p.id == t.id);
+
+          // If server status caught up with local override, clear override
+          if (_pendingStatusOverrides[t.id] == t.status) {
+            _pendingStatusOverrides.remove(t.id);
+          }
+
+          // If user deleted this task locally, skip it
+          if (_pendingDeletions.contains(t.id)) {
+            continue;
+          }
+
+          // Apply local status override if pending
+          if (_pendingStatusOverrides.containsKey(t.id)) {
+            mergedMap[t.id] = t.copyWith(status: _pendingStatusOverrides[t.id]!);
+          } else {
+            mergedMap[t.id] = t;
+          }
         }
 
-        final currentTasks = _optimisticTasks ?? [];
+        // 2. Add local pending tasks that haven't arrived from server yet
+        for (final pending in _pendingTasks) {
+          if (!mergedMap.containsKey(pending.id) && !_pendingDeletions.contains(pending.id)) {
+            final effectiveStatus = _pendingStatusOverrides[pending.id] ?? pending.status;
+            mergedMap[pending.id] = pending.copyWith(status: effectiveStatus);
+          }
+        }
 
-        final ideaTasks = currentTasks
+        // Clean up pending deletions that are no longer on server
+        _pendingDeletions.removeWhere((delId) => !serverTasks.any((t) => t.id == delId));
+
+        final allTasks = mergedMap.values.toList();
+        // Consistently sort newest first (most recently added tasks at the top)
+        allTasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+        final ideaTasks = allTasks
             .where((t) => t.status == TaskStatus.idea)
             .toList();
-        final workingTasks = currentTasks
+        final workingTasks = allTasks
             .where((t) => t.status == TaskStatus.workingOn)
             .toList();
-        final doneTasks = currentTasks
+        final doneTasks = allTasks
             .where((t) => t.status == TaskStatus.done)
             .toList();
-        final testedTasks = currentTasks
+        final testedTasks = allTasks
             .where((t) => t.status == TaskStatus.tested)
             .toList();
 
@@ -389,21 +473,25 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                     setState(() {});
                   },
                 ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF27272A)
-                      : const Color(0xFFE4E4E7),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'ENTER ↵',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white60 : Colors.black54,
+              InkWell(
+                borderRadius: BorderRadius.circular(4),
+                onTap: () => _onQuickAddSubmit(_quickAddController.text),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF27272A)
+                        : const Color(0xFFE4E4E7),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    'ENTER ↵',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white60 : Colors.black54,
+                    ),
                   ),
                 ),
               ),

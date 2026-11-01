@@ -144,6 +144,10 @@ class _AuthDialogState extends State<AuthDialog> {
         final res = await _supabase.signUp(email: email, password: password);
         if (!mounted) return;
 
+        if (res.user == null) {
+          throw const AuthException('Account failed to create. No user returned by the server.');
+        }
+
         final isCloud = _supabase.isLiveSupabase;
         final needsConfirmation =
             isCloud && res.session == null && res.user != null;
@@ -159,19 +163,28 @@ class _AuthDialogState extends State<AuthDialog> {
           return;
         }
 
-        nav.pop();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              'Account created and signed in as $email',
-              style: GoogleFonts.inter(),
+        if (res.session != null) {
+          nav.pop();
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                'Account created and signed in as $email',
+                style: GoogleFonts.inter(),
+              ),
+              backgroundColor: const Color(0xFF18181B),
             ),
-            backgroundColor: const Color(0xFF18181B),
-          ),
-        );
+          );
+        } else {
+          throw const AuthException(
+            'Account failed to create. Could not establish an authenticated session.',
+          );
+        }
       } else {
-        await _supabase.signInWithPassword(email: email, password: password);
+        final res = await _supabase.signInWithPassword(email: email, password: password);
         if (!mounted) return;
+        if (res.user == null) {
+          throw const AuthException('Sign in failed. Invalid response from the server.');
+        }
         nav.pop();
         messenger.showSnackBar(
           SnackBar(
@@ -187,17 +200,55 @@ class _AuthDialogState extends State<AuthDialog> {
       if (mounted) {
         String msg = e.message;
         if (msg.toLowerCase().contains('email not confirmed')) {
-          msg = 'Email not confirmed yet. Please click the confirmation link sent to $email.';
+          msg = 'Email not confirmed yet. Please click the confirmation link sent to $email before signing in.';
+        } else if (_isSignUp && !msg.toLowerCase().startsWith('account failed to create')) {
+          msg = 'Account failed to create: $msg';
+        } else if (!_isSignUp && !msg.toLowerCase().startsWith('sign in failed')) {
+          msg = 'Sign in failed: $msg';
         }
         setState(() {
           _errorMessage = msg;
+          _isLoading = false;
         });
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              msg,
+              style: GoogleFonts.inter(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
+        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
+        final msg = _isSignUp
+            ? 'Account failed to create: $cleanError'
+            : 'Sign in failed: $cleanError';
         setState(() {
-          _errorMessage = e.toString().replaceAll('Exception: ', '');
+          _errorMessage = msg;
+          _isLoading = false;
         });
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              msg,
+              style: GoogleFonts.inter(color: Colors.white),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted && !_confirmationSent) {

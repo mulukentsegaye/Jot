@@ -50,11 +50,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _createProject(String name) async {
-    await _supabase.createProject(name);
+    try {
+      await _supabase.createProject(name);
+    } catch (e) {
+      if (mounted) {
+        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to create project: $cleanError',
+              style: GoogleFonts.inter(),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _deleteProject(String projectId) async {
-    await _supabase.deleteProject(projectId);
+    try {
+      await _supabase.deleteProject(projectId);
+    } catch (e) {
+      if (mounted) {
+        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to delete project: $cleanError',
+              style: GoogleFonts.inter(),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+          ),
+        );
+      }
+    }
   }
 
   @override
