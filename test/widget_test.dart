@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tada/main.dart';
+import 'package:tada/models/project.dart';
+import 'package:tada/screens/project_workspace_screen.dart';
 import 'package:tada/services/supabase_service.dart';
 
 void main() {
@@ -111,5 +113,38 @@ void main() {
       find.text('Did you mean @gmail.com? Please check your email for typos.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('ProjectWorkspaceScreen renders modern segmented mobile tabs', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final testProject = Project(
+      id: 'p-test',
+      name: 'Mobile Test Project',
+      createdAt: DateTime.now(),
+      activeTaskCount: 0,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectWorkspaceScreen(project: testProject),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify tabs rendered with modern labels and counts
+    expect(find.text('Idea'), findsOneWidget);
+    expect(find.text('Working'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Tested'), findsOneWidget);
+
+    // Tap on 'Working' tab
+    await tester.tap(find.text('Working'));
+    await tester.pumpAndSettle();
+
+    // Verify switching tabs functions seamlessly
+    expect(find.text('No Working tasks'), findsOneWidget);
   });
 }

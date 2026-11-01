@@ -7,33 +7,24 @@ import '../constants/app_icons.dart';
 import '../services/supabase_service.dart';
 
 /// Shows either the AuthDialog (if signed out) or UserProfileDialog (if signed in).
-void showAuthOrProfileDialog(
-  BuildContext context, {
-  VoidCallback? onOpenSupabaseConfig,
-}) {
+void showAuthOrProfileDialog(BuildContext context) {
   final supabase = SupabaseService.instance;
   if (supabase.isAuthenticated) {
     showDialog(
       context: context,
-      builder: (ctx) => UserProfileDialog(
-        onOpenSupabaseConfig: onOpenSupabaseConfig,
-      ),
+      builder: (ctx) => const UserProfileDialog(),
     );
   } else {
     showDialog(
       context: context,
-      builder: (ctx) => AuthDialog(
-        onOpenSupabaseConfig: onOpenSupabaseConfig,
-      ),
+      builder: (ctx) => const AuthDialog(),
     );
   }
 }
 
 /// Minimalist monochrome Auth Dialog for Sign In / Sign Up
 class AuthDialog extends StatefulWidget {
-  final VoidCallback? onOpenSupabaseConfig;
-
-  const AuthDialog({super.key, this.onOpenSupabaseConfig});
+  const AuthDialog({super.key});
 
   @override
   State<AuthDialog> createState() => _AuthDialogState();
@@ -275,7 +266,6 @@ class _AuthDialogState extends State<AuthDialog> {
     final bg = isDark ? const Color(0xFF141416) : Colors.white;
     final borderColor =
         isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
-    final isLive = _supabase.isLiveSupabase;
 
     return AlertDialog(
       backgroundColor: bg,
@@ -337,92 +327,12 @@ class _AuthDialogState extends State<AuthDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Supabase Auth for cross-device sync & scratchpad backups.',
+                'Sync your scratchpad across devices with zero friction.',
                 style: GoogleFonts.inter(
                   fontSize: 12,
                   color: isDark ? Colors.white60 : Colors.black54,
                 ),
               ),
-
-              // Local mode banner notice if Supabase credentials are not live
-              if (!isLive) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF1E1A14)
-                        : const Color(0xFFFEFCE8),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isDark
-                          ? const Color(0xFF78350F)
-                          : const Color(0xFFFDE047),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 16,
-                        color: isDark
-                            ? const Color(0xFFFBBF24)
-                            : const Color(0xFFD97706),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Running in local scratchpad mode.',
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? const Color(0xFFFDE68A)
-                                    : const Color(0xFF92400E),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'You can test sign-in locally, or connect your Supabase Cloud project for remote sync.',
-                              style: GoogleFonts.inter(
-                                fontSize: 11,
-                                color: isDark
-                                    ? const Color(0xFFFDE68A).withValues(alpha: 0.8)
-                                    : const Color(0xFF92400E),
-                              ),
-                            ),
-                            if (widget.onOpenSupabaseConfig != null) ...[
-                              const SizedBox(height: 4),
-                              InkWell(
-                                onTap: () {
-                                  Navigator.of(context).pop();
-                                  widget.onOpenSupabaseConfig?.call();
-                                },
-                                child: Text(
-                                  'Configure Supabase Credentials ->',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.black,
-                                    decoration: TextDecoration.underline,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
 
               const SizedBox(height: 16),
 
@@ -776,9 +686,7 @@ class _AuthDialogState extends State<AuthDialog> {
 
 /// Minimalist User Profile Dialog showing account info & Sign Out
 class UserProfileDialog extends StatelessWidget {
-  final VoidCallback? onOpenSupabaseConfig;
-
-  const UserProfileDialog({super.key, this.onOpenSupabaseConfig});
+  const UserProfileDialog({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -882,7 +790,7 @@ class UserProfileDialog extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              isLive ? 'Supabase Cloud' : 'Local Session',
+                              isLive ? 'Cloud Synced' : 'Local Session',
                               style: GoogleFonts.jetBrainsMono(
                                 fontSize: 11,
                                 color: isDark
@@ -933,30 +841,6 @@ class UserProfileDialog extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-            ],
-
-            // Connection Settings shortcut
-            if (onOpenSupabaseConfig != null) ...[
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark ? Colors.white70 : Colors.black87,
-                  side: BorderSide(color: borderColor, width: 1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  minimumSize: const Size.fromHeight(38),
-                ),
-                icon: const Icon(Icons.settings_outlined, size: 14),
-                label: Text(
-                  'Connection Settings',
-                  style: GoogleFonts.inter(fontSize: 12),
-                ),
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  onOpenSupabaseConfig?.call();
-                },
-              ),
-              const SizedBox(height: 8),
             ],
 
             // Sign Out Button

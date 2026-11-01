@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_icons.dart';
 import '../models/project.dart';
@@ -305,27 +306,60 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                       ],
                     ),
                   ),
-                  // Clear Tested Bulk-Delete Button
-                  TextButton.icon(
-                    onPressed: testedTasks.isEmpty ? null : _clearTestedTasks,
-                    icon: Icon(
-                      AppIcons.trash,
-                      size: 15,
-                      color: testedTasks.isNotEmpty
-                          ? (isDark ? Colors.redAccent : Colors.red.shade700)
-                          : (isDark ? Colors.white24 : Colors.black26),
-                    ),
-                    label: Text(
-                      'Clear Tested (${testedTasks.length})',
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: testedTasks.isNotEmpty
-                            ? (isDark ? Colors.redAccent : Colors.red.shade700)
-                            : (isDark ? Colors.white24 : Colors.black26),
-                      ),
-                    ),
-                  ),
+                  // Clear Tested Bulk-Delete Button (Adaptive: icon on mobile, text button on desktop)
+                  MediaQuery.of(context).size.width < 600
+                      ? IconButton(
+                          tooltip: testedTasks.isNotEmpty
+                              ? 'Clear Tested (${testedTasks.length})'
+                              : 'No tested tasks to clear',
+                          splashRadius: 18,
+                          onPressed:
+                              testedTasks.isEmpty ? null : _clearTestedTasks,
+                          icon: Badge(
+                            isLabelVisible: testedTasks.isNotEmpty,
+                            label: Text(
+                              '${testedTasks.length}',
+                              style: GoogleFonts.jetBrainsMono(fontSize: 9),
+                            ),
+                            backgroundColor: isDark
+                                ? Colors.redAccent
+                                : Colors.red.shade700,
+                            child: Icon(
+                              AppIcons.trash,
+                              size: 17,
+                              color: testedTasks.isNotEmpty
+                                  ? (isDark
+                                      ? Colors.redAccent
+                                      : Colors.red.shade700)
+                                  : (isDark ? Colors.white24 : Colors.black26),
+                            ),
+                          ),
+                        )
+                      : TextButton.icon(
+                          onPressed:
+                              testedTasks.isEmpty ? null : _clearTestedTasks,
+                          icon: Icon(
+                            AppIcons.trash,
+                            size: 15,
+                            color: testedTasks.isNotEmpty
+                                ? (isDark
+                                    ? Colors.redAccent
+                                    : Colors.red.shade700)
+                                : (isDark ? Colors.white24 : Colors.black26),
+                          ),
+                          label: Text(
+                            'Clear Tested (${testedTasks.length})',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: testedTasks.isNotEmpty
+                                  ? (isDark
+                                      ? Colors.redAccent
+                                      : Colors.red.shade700)
+                                  : (isDark ? Colors.white24 : Colors.black26),
+                            ),
+                          ),
+                        ),
                 ],
               ),
             ),
@@ -586,7 +620,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   // ---------------------------------------------------------------------------
-  // Mobile / Narrow View (4 Tabs with TabBarView)
+  // Mobile / Narrow View (Bespoke Segmented Capsule Tabs with TabBarView)
   // ---------------------------------------------------------------------------
 
   Widget _buildMobileTabs({
@@ -599,23 +633,73 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }) {
     return Column(
       children: [
+        // Tactile Segmented Pill Track
         Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          padding: const EdgeInsets.all(3.5),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 1)),
+            color: isDark ? const Color(0xFF131316) : const Color(0xFFF1F1F4),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor, width: 1),
           ),
           child: TabBar(
             controller: _tabController,
             isScrollable: true,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-            labelColor: isDark ? Colors.white : Colors.black,
-            unselectedLabelColor: isDark ? Colors.white38 : Colors.black38,
-            indicatorColor: isDark ? Colors.white : Colors.black,
-            indicatorWeight: 2,
+            tabAlignment: TabAlignment.start,
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.zero,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: WidgetStateProperty.all(Colors.transparent),
+            dividerColor: Colors.transparent,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicator: BoxDecoration(
+              color: isDark ? const Color(0xFF242429) : Colors.white,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: isDark
+                    ? const Color(0xFF38383E)
+                    : const Color(0xFFE2E2E6),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+                  blurRadius: 5,
+                  offset: const Offset(0, 1.5),
+                ),
+              ],
+            ),
+            onTap: (_) => HapticFeedback.selectionClick(),
             tabs: [
-              Tab(text: 'Idea (${ideaTasks.length})'),
-              Tab(text: 'Working On (${workingTasks.length})'),
-              Tab(text: 'Done (${doneTasks.length})'),
-              Tab(text: 'Tested (${testedTasks.length})'),
+              _buildTabItem(
+                index: 0,
+                label: 'Idea',
+                count: ideaTasks.length,
+                dotColor: const Color(0xFF818CF8), // Indigo
+                isDark: isDark,
+              ),
+              _buildTabItem(
+                index: 1,
+                label: 'Working',
+                count: workingTasks.length,
+                dotColor: const Color(0xFFF59E0B), // Amber
+                isDark: isDark,
+              ),
+              _buildTabItem(
+                index: 2,
+                label: 'Done',
+                count: doneTasks.length,
+                dotColor: const Color(0xFF10B981), // Emerald
+                isDark: isDark,
+              ),
+              _buildTabItem(
+                index: 3,
+                label: 'Tested',
+                count: testedTasks.length,
+                dotColor: const Color(0xFF38BDF8), // Sky
+                isDark: isDark,
+              ),
             ],
           ),
         ),
@@ -626,7 +710,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
               _buildTaskList(tasks: ideaTasks, title: 'Idea', isDark: isDark),
               _buildTaskList(
                 tasks: workingTasks,
-                title: 'Working On',
+                title: 'Working',
                 isDark: isDark,
               ),
               _buildTaskList(tasks: doneTasks, title: 'Done', isDark: isDark),
@@ -639,6 +723,140 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildTabItem({
+    required int index,
+    required String label,
+    required int count,
+    required Color dotColor,
+    required bool isDark,
+  }) {
+    return Tab(
+      height: 36,
+      child: AnimatedBuilder(
+        animation: _tabController.animation ?? _tabController,
+        builder: (context, _) {
+          final currentPos = _tabController.animation?.value ??
+              _tabController.index.toDouble();
+          final distance = (currentPos - index).abs();
+          final isSelected = distance < 0.5;
+          final activeFactor = (1.0 - distance).clamp(0.0, 1.0);
+
+          final textColor = isDark
+              ? Color.lerp(
+                  const Color(0xFFA1A1AA),
+                  Colors.white,
+                  activeFactor,
+                )!
+              : Color.lerp(
+                  const Color(0xFF71717A),
+                  Colors.black,
+                  activeFactor,
+                )!;
+
+          final badgeBg = count > 0
+              ? (isDark
+                  ? Color.lerp(
+                      const Color(0xFF1E1E22),
+                      const Color(0xFF323238),
+                      activeFactor,
+                    )!
+                  : Color.lerp(
+                      const Color(0xFFE4E4E7),
+                      const Color(0xFFD4D4D8),
+                      activeFactor,
+                    )!)
+              : Colors.transparent;
+
+          final badgeTextColor = count > 0
+              ? (isDark
+                  ? Color.lerp(
+                      const Color(0xFFD4D4D8),
+                      Colors.white,
+                      activeFactor,
+                    )!
+                  : Color.lerp(
+                      const Color(0xFF52525B),
+                      Colors.black,
+                      activeFactor,
+                    )!)
+              : (isDark ? Colors.white30 : Colors.black26);
+
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Minimal glowing status dot
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dotColor.withValues(
+                      alpha: isSelected ? 1.0 : (isDark ? 0.45 : 0.4),
+                    ),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: dotColor.withValues(alpha: 0.55),
+                              blurRadius: 4,
+                              spreadRadius: 0.5,
+                            ),
+                          ]
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 7),
+
+                // Label
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight:
+                        isSelected ? FontWeight.w600 : FontWeight.w500,
+                    letterSpacing: -0.2,
+                    color: textColor,
+                  ),
+                ),
+                const SizedBox(width: 6),
+
+                // Micro count capsule
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: count > 0
+                        ? Border.all(
+                            color: isDark
+                                ? const Color(0xFF3F3F46)
+                                    .withValues(alpha: activeFactor)
+                                : const Color(0xFFD4D4D8)
+                                    .withValues(alpha: activeFactor),
+                            width: 1,
+                          )
+                        : null,
+                  ),
+                  child: Text(
+                    '$count',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 10,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: badgeTextColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -667,24 +885,75 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   Widget _buildEmptyState({required String title, required bool isDark}) {
+    String subtitle;
+    IconData icon;
+    switch (title) {
+      case 'Idea':
+        subtitle = 'Quick-capture ideas with the input bar above';
+        icon = AppIcons.inbox;
+        break;
+      case 'Working On':
+      case 'Working':
+        subtitle = 'Swipe right on an idea or tap to start working';
+        icon = Icons.bolt_rounded;
+        break;
+      case 'Done':
+        subtitle = 'Completed items land here before testing';
+        icon = AppIcons.check;
+        break;
+      case 'Tested':
+        subtitle = 'Verified items ready to be cleared or archived';
+        icon = Icons.verified_outlined;
+        break;
+      default:
+        subtitle = 'No $title tasks';
+        icon = AppIcons.inbox;
+    }
+
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              AppIcons.inbox,
-              size: 28,
-              color: isDark ? Colors.white24 : Colors.black26,
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF18181B)
+                    : const Color(0xFFF4F4F5),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isDark
+                      ? const Color(0xFF27272A)
+                      : const Color(0xFFE4E4E7),
+                  width: 1,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                icon,
+                size: 20,
+                color: isDark ? Colors.white38 : Colors.black38,
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Text(
               'No $title tasks',
               style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: isDark ? Colors.white38 : Colors.black38,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white70 : Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                color: isDark ? Colors.white38 : Colors.black45,
               ),
             ),
           ],
