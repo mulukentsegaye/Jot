@@ -202,82 +202,90 @@ class _DashboardScreenState extends State<DashboardScreen> {
               bottom: BorderSide(color: borderColor, width: 1),
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width < 400 ? 10 : 16,
+          ),
           alignment: Alignment.center,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.white : Colors.black,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'T',
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: isDark ? Colors.black : Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'TaDa',
-                          style: GoogleFonts.inter(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF27272A)
-                                : const Color(0xFFF4F4F5),
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(color: borderColor, width: 1),
-                          ),
-                          child: Text(
-                            'SCRATCHPAD',
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: isDark ? Colors.white60 : Colors.black54,
-                            ),
-                          ),
-                        ),
-                      ],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white : Colors.black,
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SyncButton(isDense: true),
-                        const SizedBox(width: 4),
-                        if (widget.onToggleTheme != null)
-                          IconButton(
-                            icon: Icon(
-                              isDark ? AppIcons.sun : AppIcons.moon,
-                              size: 18,
-                              color: isDark ? Colors.white70 : Colors.black87,
-                            ),
-                            tooltip: 'Toggle Theme',
-                            splashRadius: 18,
-                            onPressed: widget.onToggleTheme,
-                          ),
-                        const SizedBox(width: 2),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'T',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.black : Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'TaDa',
+                    style: GoogleFonts.inter(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                  ),
+                  if (MediaQuery.sizeOf(context).width > 480) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF27272A)
+                            : const Color(0xFFF4F4F5),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: borderColor, width: 1),
+                      ),
+                      child: Text(
+                        'SCRATCHPAD',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white60 : Colors.black54,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SyncButton(isDense: true),
+                  if (widget.onToggleTheme != null) ...[
+                    const SizedBox(width: 2),
+                    IconButton(
+                      icon: Icon(
+                        isDark ? AppIcons.sun : AppIcons.moon,
+                        size: 18,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                      tooltip: 'Toggle Theme',
+                      splashRadius: 16,
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      onPressed: widget.onToggleTheme,
+                    ),
+                  ],
+                  const SizedBox(width: 2),
 
                   // Profile / Auth Button (Non-intrusive home page profile icon)
                   ValueListenableBuilder<User?>(
@@ -353,17 +361,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             ? Colors.white70
                                             : Colors.black87,
                                       ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Profile',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : Colors.black87,
+                                      if (MediaQuery.sizeOf(context).width > 380) ...[
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          'Profile',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : Colors.black87,
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ],
                                   ),
                                 ),

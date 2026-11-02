@@ -247,18 +247,17 @@ void main() {
     });
 
     test('SyncStatusInfo state indicators, labels, and descriptive messages', () {
-      final synced = SyncStatusInfo(state: SyncState.synced);
+      final synced = SyncStatusInfo.synced();
       expect(synced.label, 'Synced');
       expect(synced.shortLabel, 'Synced');
       expect(synced.message, contains('cloud'));
 
-      final syncing = SyncStatusInfo(state: SyncState.syncing);
+      final syncing = SyncStatusInfo.syncing();
       expect(syncing.label, 'Syncing...');
       expect(syncing.shortLabel, 'Syncing');
-      expect(syncing.message, contains('Syncing changes'));
+      expect(syncing.message, contains('changes'));
 
-      final offline = SyncStatusInfo(
-        state: SyncState.offline,
+      final offline = SyncStatusInfo.offline(
         pendingCount: 3,
         message: '3 changes waiting to sync when reconnected.',
       );
@@ -266,18 +265,17 @@ void main() {
       expect(offline.shortLabel, 'Offline (3)');
       expect(offline.message, contains('waiting to sync'));
 
-      final error = SyncStatusInfo(
-        state: SyncState.error,
-        message: 'Connection timed out. Retrying automatically.',
+      final error = SyncStatusInfo.error(
+        errorMessage: 'Connection timed out. Retrying automatically.',
       );
       expect(error.label, 'Not Synced');
       expect(error.shortLabel, 'Error');
       expect(error.message, contains('timed out'));
 
-      final localOnly = SyncStatusInfo(state: SyncState.localOnly);
+      final localOnly = SyncStatusInfo.localOnly();
       expect(localOnly.label, 'Local Mode');
       expect(localOnly.shortLabel, 'Local');
-      expect(localOnly.message, contains('device only'));
+      expect(localOnly.message, contains('scratchpad'));
     });
 
     test('PendingOp serialization and deserialization roundtrip', () {

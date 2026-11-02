@@ -83,6 +83,7 @@ class SyncButton extends StatelessWidget {
       valueListenable: _supabase.syncStatusNotifier,
       builder: (context, status, _) {
         final dotColor = _getStatusDotColor(status.state, isDark);
+        final isCompact = MediaQuery.sizeOf(context).width < 380;
 
         return Tooltip(
           message: status.message,
@@ -124,15 +125,17 @@ class SyncButton extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(width: 6),
-                  Text(
-                    status.label,
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: isDark ? Colors.white70 : Colors.black87,
+                  if (!isCompact) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      status.label,
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

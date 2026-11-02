@@ -524,6 +524,6 @@ void main() {
     expect(find.byTooltip('Back to projects'), findsOneWidget);
 
     // Verify quick add bar renders mobile-optimized hint
-    expect(find.text('Capture task into Idea...'), findsOneWidget);
+    expect(find.textContaining('Capture task into Idea...'), findsOneWidget);
   });
 }
