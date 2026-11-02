@@ -1,10 +1,11 @@
+import 'dart:io' show SocketException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tada/models/project.dart';
 import 'package:tada/models/task_item.dart';
-import 'package:tada/models/sync_status.dart';
 import 'package:tada/services/supabase_service.dart';
+import 'package:tada/utils/error_helper.dart';
 import 'package:tada/utils/uuid.dart';
 
 void main() {
@@ -328,6 +329,78 @@ void main() {
 
       // Clean up
       await service.deleteProject(p.id);
+    });
+  });
+
+  group('ErrorHelper Tests', () {
+    test('Describes offline and network connection errors accurately', () {
+      final socketErr = const SocketException('Failed host lookup: db.supabase.co');
+      expect(
+        ErrorHelper.describe(socketErr),
+        contains('You are currently offline'),
+      );
+      expect(
+        ErrorHelper.describe(socketErr, action: 'sign in'),
+        contains('offline. Please check your internet connection to sign in'),
+      );
+
+      final clientErr = Exception('ClientException: XMLHttpRequest error.');
+      expect(
+        ErrorHelper.describe(clientErr),
+        contains('You are currently offline'),
+      );
+    });
+
+    test('Describes Supabase AuthException errors with human-friendly guidance', () {
+      final invalidLogin = const AuthException('Invalid login credentials');
+      expect(
+        ErrorHelper.describe(invalidLogin),
+        'Incorrect email or password. Please verify your credentials and try again.',
+      );
+
+      final unconfirmed = const AuthException('Email not confirmed');
+      expect(
+        ErrorHelper.describe(unconfirmed),
+        'Email not confirmed yet. Please click the confirmation link sent to your email before signing in.',
+      );
+
+      final alreadyExists = const AuthException('User already registered');
+      expect(
+        ErrorHelper.describe(alreadyExists),
+        'An account with this email already exists. Please sign in instead.',
+      );
+
+      final rateLimit = const AuthException('over_email_send_rate_limit');
+      expect(
+        ErrorHelper.describe(rateLimit),
+        'Too many attempts. Please wait a few moments before trying again.',
+      );
+    });
+
+    test('Describes Postgrest database errors accurately', () {
+      final duplicateKey = const PostgrestException(
+        message: 'duplicate key value violates unique constraint',
+      );
+      expect(
+        ErrorHelper.describe(duplicateKey),
+        'An item with this name already exists. Please choose a different name.',
+      );
+
+      final rlsDenied = const PostgrestException(
+        message: 'row-level security policy violation',
+      );
+      expect(
+        ErrorHelper.describe(rlsDenied),
+        'Permission denied. Please sign in to save changes.',
+      );
+    });
+
+    test('Cleans generic exceptions into readable sentences', () {
+      final generic = Exception('Failed to connect to worker thread');
+      expect(
+        ErrorHelper.describe(generic),
+        'Failed to connect to worker thread',
+      );
     });
   });
 }

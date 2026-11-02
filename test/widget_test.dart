@@ -307,4 +307,223 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('A'), findsNothing);
   });
+
+  testWidgets('SyncButton renders states (synced, syncing with spinner, offline, error)', (WidgetTester tester) async {
+    final service = SupabaseService.instance;
+
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // 1. Synced state: green indicator dot and "Synced"
+    service.setSyncStatusForTesting(
+      const SyncStatusInfo(
+        state: SyncState.synced,
+        label: 'Synced',
+        message: 'All changes are synced with the cloud.',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Synced'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // 2. Syncing state: spinning CircularProgressIndicator and "Syncing..."
+    service.setSyncStatusForTesting(
+      const SyncStatusInfo(
+        state: SyncState.syncing,
+        label: 'Syncing...',
+        message: 'Syncing changes with cloud...',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Syncing...'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
+
+    // 3. Offline state: amber dot and "Offline (2)"
+    service.setSyncStatusForTesting(
+      const SyncStatusInfo(
+        state: SyncState.offline,
+        label: 'Offline (2)',
+        pendingCount: 2,
+        message: '2 changes saved locally on device. Will sync when reconnected.',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Offline (2)'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // 4. Error state: red dot and "Not Synced"
+    service.setSyncStatusForTesting(
+      const SyncStatusInfo(
+        state: SyncState.error,
+        label: 'Not Synced',
+        message: 'Connection timed out. Retrying automatically.',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Not Synced'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // Reset status to localOnly for cleanup
+    service.setSyncStatusForTesting(
+      const SyncStatusInfo(
+        state: SyncState.localOnly,
+        label: 'Local Mode',
+        message: 'Running in local scratchpad mode on device only.',
+      ),
+    );
+    await tester.pump();
+  });
+
+  testWidgets('SyncButton tap triggers sync and displays descriptive feedback snackbar', (WidgetTester tester) async {
+    final service = SupabaseService.instance;
+
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    service.setSyncStatusForTesting(
+      const SyncStatusInfo(
+        state: SyncState.synced,
+        label: 'Synced',
+        message: 'All changes are synced with the cloud.',
+      ),
+    );
+    await tester.pump();
+
+    // Tap sync button
+    final syncButtonFinder = find.byKey(const ValueKey('sync_button')).first;
+    expect(syncButtonFinder, findsOneWidget);
+    await tester.tap(syncButtonFinder);
+    await tester.pump();
+
+    // Verify feedback SnackBar appears
+    expect(find.byType(SnackBar), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('DashboardScreen pull-to-refresh activates RefreshIndicator with spinner', (WidgetTester tester) async {
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Verify RefreshIndicator exists
+    final refreshFinder = find.byType(RefreshIndicator);
+    expect(refreshFinder, findsOneWidget);
+
+    // Pull down the screen
+    await tester.fling(refreshFinder, const Offset(0.0, 300.0), 1000.0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Let the refresh complete
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    // Header and projects remain active
+    expect(find.text('Projects'), findsOneWidget);
+  });
+
+  testWidgets('Deleting project prompts confirmation dialog before executing', (WidgetTester tester) async {
+    final service = SupabaseService.instance;
+    await service.createProject('Project To Be Confirmed');
+
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Verify project is visible on dashboard
+    expect(find.text('Project To Be Confirmed'), findsOneWidget);
+
+    // Tap delete icon
+    final deleteButton = find.byTooltip('Delete project');
+    expect(deleteButton, findsWidgets);
+    await tester.tap(deleteButton.first);
+    await tester.pumpAndSettle();
+
+    // Verify confirmation dialog is displayed
+    expect(find.text('Delete "Project To Be Confirmed"?'), findsOneWidget);
+    expect(
+      find.text('Are you sure you want to delete this project and all its tasks? This action cannot be undone.'),
+      findsOneWidget,
+    );
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+
+    // Tap Cancel -> project is NOT deleted
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Project To Be Confirmed'), findsOneWidget);
+
+    // Tap delete icon again and confirm
+    await tester.tap(find.byTooltip('Delete project').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    // Verify project was deleted and success alert displayed
+    expect(find.text('Project "Project To Be Confirmed" deleted'), findsOneWidget);
+  });
+
+  testWidgets('NewProjectCard displays descriptive alert when submitting empty project name', (WidgetTester tester) async {
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Tap "New Project" card
+    await tester.tap(find.text('New Project'));
+    await tester.pumpAndSettle();
+
+    // Tap "Create" button while field is blank
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    // Verify descriptive alert is shown
+    expect(
+      find.text('Please enter a project name before saving.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('DashboardScreen renders on compact phone without overflow and labels projects correctly', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Verify it uses "projects" and NEVER "folders"
+    expect(find.textContaining('folder'), findsNothing);
+    expect(find.textContaining('project'), findsWidgets);
+
+    // Verify projects header row and subtitle are present without overflow
+    expect(find.text('Projects'), findsOneWidget);
+    expect(find.text('Instant capture scratchpads for your coding tasks'), findsOneWidget);
+  });
+
+  testWidgets('ProjectWorkspaceScreen top bar renders with SafeArea padding and does not overflow on small phones', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final project = Project(
+      id: 'p-mobile-test',
+      name: 'Very Long Mobile Project Name That Could Overflow If Unbounded',
+      createdAt: DateTime.now(),
+      activeTaskCount: 3,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectWorkspaceScreen(project: project),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify project name renders cleanly in top bar
+    expect(find.text('Very Long Mobile Project Name That Could Overflow If Unbounded'), findsOneWidget);
+    expect(find.textContaining('active'), findsOneWidget);
+
+    // Verify back icon and sync button are present
+    expect(find.byTooltip('Back to projects'), findsOneWidget);
+
+    // Verify quick add bar renders mobile-optimized hint
+    expect(find.text('Capture task into Idea...'), findsOneWidget);
+  });
 }

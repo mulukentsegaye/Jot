@@ -153,7 +153,9 @@ class SupabaseService {
           final decoded = jsonDecode(opsJson) as List;
           _pendingOps.clear();
           _pendingOps.addAll(
-            decoded.map((j) => PendingOp.fromJson(Map<String, dynamic>.from(j))),
+            decoded
+                .map<PendingOp?>((j) => PendingOp.fromJson(j))
+                .whereType<PendingOp>(),
           );
         } catch (e) {
           debugPrint('[SupabaseService] Error loading pending ops: $e');

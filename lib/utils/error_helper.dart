@@ -147,8 +147,8 @@ class ErrorHelper {
 
     // 5. Clean Generic Fallback
     final clean = str
-        .replaceAll(RegExp(r'^[A-Za-z]+Exception:\s*'), '')
-        .replaceAll(RegExp(r'^[A-Za-z]+Error:\s*'), '')
+        .replaceAll(RegExp(r'^[A-Za-z]*Exception:\s*'), '')
+        .replaceAll(RegExp(r'^[A-Za-z]*Error:\s*'), '')
         .trim();
 
     if (clean.isEmpty) {
