@@ -148,7 +148,7 @@ void main() {
     expect(find.text('No Working tasks'), findsOneWidget);
   });
 
-  testWidgets('TaskTile for tested status has no arrow or finish buttons, only delete', (WidgetTester tester) async {
+  testWidgets('TaskTile has no conflicting swipe gestures and tested status only has delete button', (WidgetTester tester) async {
     final testedTask = TaskItem(
       id: 't-tested-1',
       projectId: 'p-test',
@@ -182,9 +182,51 @@ void main() {
     // Verify only manual Delete button is present
     expect(find.byTooltip('Delete'), findsOneWidget);
 
-    // Verify Dismissible only allows endToStart (swipe left to delete)
-    final dismissible = tester.widget<Dismissible>(find.byType(Dismissible));
-    expect(dismissible.direction, DismissDirection.endToStart);
+    // Verify Dismissible is removed so screen horizontal swipes switch tabs cleanly
+    expect(find.byType(Dismissible), findsNothing);
+  });
+
+  testWidgets('Deleting a task shows floating undo snackbar and restoring it recovers task', (WidgetTester tester) async {
+    final testProject = Project(
+      id: 'p-undo-test',
+      name: 'Undo Test Project',
+      createdAt: DateTime.now(),
+      activeTaskCount: 1,
+    );
+
+    await SupabaseService.instance.createTask(
+      id: 'task-to-undo-1',
+      projectId: testProject.id,
+      content: 'Important idea not to lose',
+      status: TaskStatus.idea,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProjectWorkspaceScreen(project: testProject),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Important idea not to lose'), findsOneWidget);
+
+    // Tap Delete button
+    await tester.tap(find.byTooltip('Delete'));
+    await tester.pump(); // Build SnackBar into widget tree
+    await tester.pump(const Duration(milliseconds: 750)); // Allow entrance animation to finish
+
+    // Task is immediately hidden optimistically and UNDO SnackBar appears
+    expect(find.text('Important idea not to lose'), findsNothing);
+    expect(find.text('UNDO'), findsOneWidget);
+
+    // Tap UNDO
+    await tester.tap(find.text('UNDO'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+
+    // Task is restored!
+    expect(find.text('Important idea not to lose'), findsOneWidget);
+    expect(find.text('Task restored'), findsOneWidget);
   });
 
   testWidgets('Quick add idea does not duplicate and clears input', (WidgetTester tester) async {

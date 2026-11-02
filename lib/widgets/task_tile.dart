@@ -89,99 +89,21 @@ class TaskTile extends StatelessWidget {
         ? const Color(0xFF121214)
         : const Color(0xFFFFFFFF);
 
-    final swipeBg = isDark
-        ? const Color(0xFF1E1E22)
-        : const Color(0xFFF4F4F5);
-
-    final swipeTextColor = isDark ? Colors.white : Colors.black;
-
-    return Dismissible(
+    return Container(
       key: ValueKey('task-${task.id}'),
-      // Once tested, there is no next stage: disable swipe-to-advance (only allow swipe-to-delete)
-      direction: isTested
-          ? DismissDirection.endToStart
-          : DismissDirection.horizontal,
-      onDismissed: (direction) {
-        if (direction == DismissDirection.startToEnd) {
-          if (!isTested) {
-            onAdvance(task);
-          }
-        } else {
-          onDelete(task);
-        }
-      },
-      background: isTested
-          ? const SizedBox.shrink()
-          : Container(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: BoxDecoration(
-                color: swipeBg,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: borderColor, width: 1),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    AppIcons.arrowRight,
-                    size: 18,
-                    color: swipeTextColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Advance to ${task.status.next.label}',
-                    style: GoogleFonts.inter(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: swipeTextColor,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        decoration: BoxDecoration(
-          color: swipeBg,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: borderColor, width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Delete',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: swipeTextColor,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              AppIcons.trash,
-              size: 18,
-              color: swipeTextColor,
-            ),
-          ],
-        ),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor, width: 1),
       ),
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          color: cardBg,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: borderColor, width: 1),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
+      child: Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
                 // Status icon describing the current stage
                 _buildStatusIcon(task.status, isDark),
                 const SizedBox(width: 12),
@@ -256,7 +178,6 @@ class TaskTile extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,10 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   final List<TaskItem> _pendingTasks = [];
   final Map<String, TaskStatus> _pendingStatusOverrides = {};
   final Set<String> _pendingDeletions = {};
+
+  // Pending deletion timers for Undo functionality (4-second window)
+  final Map<String, Timer> _pendingDeletionTimers = {};
+  final Map<String, TaskItem> _deletedTaskCache = {};
 
   bool _isSubmittingTask = false;
 
@@ -76,6 +81,15 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     _quickAddController.dispose();
     _quickAddFocusNode.dispose();
     _tabController.dispose();
+    // Finalize any active deletion timers immediately on exit
+    for (final timer in _pendingDeletionTimers.values) {
+      timer.cancel();
+    }
+    for (final taskId in _deletedTaskCache.keys) {
+      _supabase.deleteTask(taskId).catchError((_) {});
+    }
+    _pendingDeletionTimers.clear();
+    _deletedTaskCache.clear();
     super.dispose();
   }
 
@@ -214,15 +228,90 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   void _deleteTask(TaskItem task) {
+    // If there is an existing pending deletion timer for this task, cancel it
+    _pendingDeletionTimers[task.id]?.cancel();
+    _deletedTaskCache[task.id] = task;
+
     setState(() {
       _pendingDeletions.add(task.id);
       _pendingTasks.removeWhere((t) => t.id == task.id);
     });
 
-    _supabase.deleteTask(task.id).catchError((error) {
+    final taskSnippet = task.content.length > 28
+        ? '${task.content.substring(0, 28)}...'
+        : task.content;
+
+    // Show floating SnackBar with UNDO action for 4 seconds
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Deleted "$taskSnippet"',
+          style: GoogleFonts.inter(color: Colors.white, fontSize: 13),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        action: SnackBarAction(
+          label: 'UNDO',
+          textColor: Colors.white,
+          onPressed: () => _undoDeleteTask(task.id),
+        ),
+        duration: const Duration(seconds: 4),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF18181B),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+        ),
+      ),
+    );
+
+    // Schedule actual persistent database delete after 4-second undo grace period
+    _pendingDeletionTimers[task.id] = Timer(const Duration(seconds: 4), () {
+      _finalizeTaskDeletion(task.id);
+    });
+  }
+
+  void _undoDeleteTask(String taskId) {
+    // Cancel the timer so the task is not deleted from DB
+    _pendingDeletionTimers.remove(taskId)?.cancel();
+    final restoredTask = _deletedTaskCache.remove(taskId);
+
+    if (restoredTask != null) {
+      setState(() {
+        _pendingDeletions.remove(taskId);
+        if (!_pendingTasks.any((t) => t.id == taskId)) {
+          _pendingTasks.insert(0, restoredTask);
+        }
+      });
+
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Task restored',
+            style: GoogleFonts.inter(color: Colors.white, fontSize: 13),
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF18181B),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+          ),
+        ),
+      );
+    }
+  }
+
+  void _finalizeTaskDeletion(String taskId) {
+    _pendingDeletionTimers.remove(taskId);
+    _deletedTaskCache.remove(taskId);
+
+    _supabase.deleteTask(taskId).catchError((error) {
       if (mounted) {
         setState(() {
-          _pendingDeletions.remove(task.id);
+          _pendingDeletions.remove(taskId);
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
