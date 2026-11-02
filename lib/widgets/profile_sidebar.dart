@@ -381,31 +381,6 @@ class ProfileSidebar extends StatelessWidget {
                               ),
                             ),
                             Divider(color: borderColor, height: 1),
-                            // Quick Entry Shortcut
-                            ListTile(
-                              dense: true,
-                              leading: const Icon(
-                                Icons.keyboard_outlined,
-                                size: 18,
-                              ),
-                              title: Text(
-                                'Quick-Add Shortcut',
-                                style: GoogleFonts.inter(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Press Enter ↵ to capture ideas instantly',
-                                style: GoogleFonts.inter(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? Colors.white60
-                                      : Colors.black54,
-                                ),
-                              ),
-                            ),
-                            Divider(color: borderColor, height: 1),
                             // About App
                             ListTile(
                               dense: true,

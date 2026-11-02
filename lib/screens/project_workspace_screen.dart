@@ -554,9 +554,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                     color: isDark ? Colors.white : Colors.black,
                   ),
                   decoration: InputDecoration(
-                    hintText: _isDesktopPlatform
-                        ? 'Capture task into Idea... (Press Enter for rapid entry)'
-                        : 'Capture task into Idea...',
+                    hintText: 'Add a task...',
                     hintStyle: GoogleFonts.inter(
                       fontSize: 13,
                       color: isDark ? Colors.white38 : Colors.black38,
@@ -580,33 +578,25 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                     setState(() {});
                   },
                 ),
-              InkWell(
-                borderRadius: BorderRadius.circular(4),
-                onTap: () => _onQuickAddSubmit(_quickAddController.text),
-                child: Container(
-                  padding: _isDesktopPlatform
-                      ? const EdgeInsets.symmetric(horizontal: 6, vertical: 3)
-                      : const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF27272A)
-                        : const Color(0xFFE4E4E7),
-                    borderRadius: BorderRadius.circular(4),
+              Tooltip(
+                message: 'Add task',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: () => _onQuickAddSubmit(_quickAddController.text),
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF27272A)
+                          : const Color(0xFFE4E4E7),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Icon(
+                      Icons.arrow_upward_rounded,
+                      size: 16,
+                      color: isDark ? Colors.white70 : Colors.black87,
+                    ),
                   ),
-                  child: _isDesktopPlatform
-                      ? Text(
-                          'ENTER ↵',
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white60 : Colors.black54,
-                          ),
-                        )
-                      : Icon(
-                          Icons.arrow_upward_rounded,
-                          size: 14,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                        ),
                 ),
               ),
             ],

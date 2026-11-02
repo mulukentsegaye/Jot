@@ -186,6 +186,80 @@ void main() {
     expect(find.byType(Dismissible), findsNothing);
   });
 
+  testWidgets('TaskTile action buttons breathe with compact spacing and leave ample room for text on mobile', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    bool advanced = false;
+    bool finished = false;
+    bool deleted = false;
+
+    final task = TaskItem(
+      id: 't-active-1',
+      projectId: 'p-test',
+      content: 'This is a longer task description to verify that texts have large room on narrow phone screens',
+      status: TaskStatus.idea,
+      createdAt: DateTime.now(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TaskTile(
+              task: task,
+              onAdvance: (_) => advanced = true,
+              onFinish: (_) => finished = true,
+              onDelete: (_) => deleted = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify long text is rendered without overflow
+    expect(
+      find.text('This is a longer task description to verify that texts have large room on narrow phone screens'),
+      findsOneWidget,
+    );
+
+    // Verify all 3 action buttons exist
+    final advanceButton = find.byTooltip('Advance to Working On');
+    final finishButton = find.byTooltip('Mark Done');
+    final deleteButton = find.byTooltip('Delete');
+
+    expect(advanceButton, findsOneWidget);
+    expect(finishButton, findsOneWidget);
+    expect(deleteButton, findsOneWidget);
+
+    // Verify callbacks
+    await tester.tap(advanceButton);
+    expect(advanced, isTrue);
+
+    await tester.tap(finishButton);
+    expect(finished, isTrue);
+
+    await tester.tap(deleteButton);
+    expect(deleted, isTrue);
+
+    // Verify distance between buttons is compact and breathable (~34px center-to-center)
+    final advanceCenter = tester.getCenter(advanceButton);
+    final finishCenter = tester.getCenter(finishButton);
+    final deleteCenter = tester.getCenter(deleteButton);
+
+    final advanceToFinishDistance = (finishCenter.dx - advanceCenter.dx).abs();
+    final finishToDeleteDistance = (deleteCenter.dx - finishCenter.dx).abs();
+
+    expect(advanceToFinishDistance, lessThanOrEqualTo(38.0));
+    expect(advanceToFinishDistance, greaterThanOrEqualTo(28.0));
+    expect(finishToDeleteDistance, lessThanOrEqualTo(38.0));
+    expect(finishToDeleteDistance, greaterThanOrEqualTo(28.0));
+  });
+
   testWidgets('Deleting a task shows floating undo snackbar and restoring it recovers task', (WidgetTester tester) async {
     final testProject = Project(
       id: 'p-undo-test',
@@ -523,7 +597,7 @@ void main() {
     // Verify back icon and sync button are present
     expect(find.byTooltip('Back to projects'), findsOneWidget);
 
-    // Verify quick add bar renders mobile-optimized hint
-    expect(find.textContaining('Capture task into Idea...'), findsOneWidget);
+    // Verify quick add bar renders hint
+    expect(find.text('Add a task...'), findsOneWidget);
   });
 }

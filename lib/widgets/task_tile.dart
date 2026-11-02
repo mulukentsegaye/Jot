@@ -75,6 +75,33 @@ class TaskTile extends StatelessWidget {
     }
   }
 
+  Widget _buildActionButton({
+    required Widget icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+    required bool isDark,
+  }) {
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: IconButton(
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6),
+          ),
+        ),
+        icon: icon,
+        tooltip: tooltip,
+        splashRadius: 16,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(),
+        onPressed: onPressed,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -100,84 +127,84 @@ class TaskTile extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-                // Status icon describing the current stage
-                _buildStatusIcon(task.status, isDark),
-                const SizedBox(width: 12),
+              // Status icon describing the current stage
+              _buildStatusIcon(task.status, isDark),
+              const SizedBox(width: 10),
 
-                // Clean task content text (subdued when tested as it is terminal)
-                Expanded(
-                  child: Text(
-                    task.content,
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      height: 1.4,
-                      color: isDark
-                          ? (isTested ? Colors.white60 : Colors.white)
-                          : (isTested ? Colors.black54 : Colors.black),
-                      decoration: TextDecoration.none,
-                    ),
+              // Clean task content text (subdued when tested as it is terminal)
+              Expanded(
+                child: Text(
+                  task.content,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: isDark
+                        ? (isTested ? Colors.white60 : Colors.white)
+                        : (isTested ? Colors.black54 : Colors.black),
+                    decoration: TextDecoration.none,
                   ),
                 ),
+              ),
 
-                const SizedBox(width: 8),
+              const SizedBox(width: 10),
 
-                // Advance Arrow Button (ONLY shown if not already at terminal tested stage)
-                if (!isTested)
-                  IconButton(
-                    icon: Icon(
-                      AppIcons.arrowRight,
-                      size: 17,
-                      color: isDark ? Colors.white70 : Colors.black87,
+              // Action buttons group: nicely spaced, breathable, and compact
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Advance Arrow Button (ONLY shown if not already at terminal tested stage)
+                  if (!isTested)
+                    _buildActionButton(
+                      icon: Icon(
+                        AppIcons.arrowRight,
+                        size: 16,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                      tooltip: 'Advance to ${task.status.next.label}',
+                      onPressed: () => onAdvance(task),
+                      isDark: isDark,
                     ),
-                    tooltip: 'Advance to ${task.status.next.label}',
-                    splashRadius: 18,
-                    padding: const EdgeInsets.all(6),
-                    constraints: const BoxConstraints(),
-                    onPressed: () => onAdvance(task),
-                  ),
 
-                // Instant Finish Checkmark Button (ONLY shown if not already at terminal tested stage)
-                if (!isTested) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    icon: Icon(
-                      AppIcons.check,
-                      size: 17,
-                      color: isDark ? Colors.white70 : Colors.black87,
+                  // Instant Finish Checkmark Button (ONLY shown if not already at terminal tested stage)
+                  if (!isTested) ...[
+                    const SizedBox(width: 8),
+                    _buildActionButton(
+                      icon: Icon(
+                        AppIcons.check,
+                        size: 16,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                      ),
+                      tooltip: task.status == TaskStatus.done
+                          ? 'Advance to Tested'
+                          : 'Mark Done',
+                      onPressed: () => onFinish(task),
+                      isDark: isDark,
                     ),
-                    tooltip: task.status == TaskStatus.done
-                        ? 'Advance to Tested'
-                        : 'Mark Done',
-                    splashRadius: 18,
-                    padding: const EdgeInsets.all(6),
-                    constraints: const BoxConstraints(),
-                    onPressed: () => onFinish(task),
+                  ],
+
+                  const SizedBox(width: 8),
+
+                  // Manual Delete Button (always available to delete items)
+                  _buildActionButton(
+                    icon: Icon(
+                      AppIcons.trash,
+                      size: 15,
+                      color: isDark ? Colors.white38 : Colors.black38,
+                    ),
+                    tooltip: 'Delete',
+                    onPressed: () => onDelete(task),
+                    isDark: isDark,
                   ),
                 ],
-
-                const SizedBox(width: 4),
-
-                // Manual Delete Button (always available to delete items)
-                IconButton(
-                  icon: Icon(
-                    AppIcons.trash,
-                    size: 16,
-                    color: isDark ? Colors.white38 : Colors.black38,
-                  ),
-                  tooltip: 'Delete',
-                  splashRadius: 18,
-                  padding: const EdgeInsets.all(6),
-                  constraints: const BoxConstraints(),
-                  onPressed: () => onDelete(task),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
   }
 }

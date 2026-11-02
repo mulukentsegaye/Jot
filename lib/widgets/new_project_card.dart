@@ -147,7 +147,7 @@ class _NewProjectCardState extends State<NewProjectCard> {
                           horizontal: 10,
                           vertical: 8,
                         ),
-                        hintText: 'Project name... (Enter to save)',
+                        hintText: 'Project name...',
                         hintStyle: GoogleFonts.inter(
                           fontSize: 13,
                           color: isDark ? Colors.white38 : Colors.black38,
