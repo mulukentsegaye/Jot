@@ -244,5 +244,90 @@ void main() {
       await sub.cancel();
       await service.deleteProject(project.id);
     });
+
+    test('SyncStatusInfo state indicators, labels, and descriptive messages', () {
+      final synced = SyncStatusInfo(state: SyncState.synced);
+      expect(synced.label, 'Synced');
+      expect(synced.shortLabel, 'Synced');
+      expect(synced.message, contains('cloud'));
+
+      final syncing = SyncStatusInfo(state: SyncState.syncing);
+      expect(syncing.label, 'Syncing...');
+      expect(syncing.shortLabel, 'Syncing');
+      expect(syncing.message, contains('Syncing changes'));
+
+      final offline = SyncStatusInfo(
+        state: SyncState.offline,
+        pendingCount: 3,
+        message: '3 changes waiting to sync when reconnected.',
+      );
+      expect(offline.label, 'Offline (3)');
+      expect(offline.shortLabel, 'Offline (3)');
+      expect(offline.message, contains('waiting to sync'));
+
+      final error = SyncStatusInfo(
+        state: SyncState.error,
+        message: 'Connection timed out. Retrying automatically.',
+      );
+      expect(error.label, 'Not Synced');
+      expect(error.shortLabel, 'Error');
+      expect(error.message, contains('timed out'));
+
+      final localOnly = SyncStatusInfo(state: SyncState.localOnly);
+      expect(localOnly.label, 'Local Mode');
+      expect(localOnly.shortLabel, 'Local');
+      expect(localOnly.message, contains('device only'));
+    });
+
+    test('PendingOp serialization and deserialization roundtrip', () {
+      final op = PendingOp(
+        id: 'op-123',
+        type: PendingOpType.createTask,
+        payload: {
+          'id': 'task-abc',
+          'project_id': 'proj-xyz',
+          'content': 'Offline created task',
+          'status': 'idea',
+        },
+        createdAt: DateTime.utc(2026, 11, 2, 12, 0, 0),
+      );
+
+      final json = op.toJson();
+      expect(json['id'], 'op-123');
+      expect(json['type'], 'createTask');
+      expect(json['payload']['content'], 'Offline created task');
+
+      final deserialized = PendingOp.fromJson(json);
+      expect(deserialized, isNotNull);
+      expect(deserialized!.id, 'op-123');
+      expect(deserialized.type, PendingOpType.createTask);
+      expect(deserialized.payload['content'], 'Offline created task');
+      expect(deserialized.createdAt, DateTime.utc(2026, 11, 2, 12, 0, 0));
+
+      // Corrupted JSON returns null gracefully without crashing
+      final corrupted = PendingOp.fromJson({'invalid': true});
+      expect(corrupted, isNull);
+    });
+
+    test('Offline-first stream persistence retains projects and tasks in memory and streams', () async {
+      // Create project while in local mode
+      final p = await service.createProject('Persistent Offline Project');
+      final t = await service.createTask(
+        projectId: p.id,
+        content: 'Offline Task 1',
+        status: TaskStatus.idea,
+      );
+
+      // Verify immediately accessible via streamProjects
+      final projects = await service.streamProjects().first;
+      expect(projects.any((proj) => proj.id == p.id), isTrue);
+
+      // Verify immediately accessible via streamTasks
+      final tasks = await service.streamTasks(p.id).first;
+      expect(tasks.any((task) => task.id == t.id), isTrue);
+
+      // Clean up
+      await service.deleteProject(p.id);
+    });
   });
 }

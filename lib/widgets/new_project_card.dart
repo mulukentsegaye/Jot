@@ -115,7 +115,7 @@ class _NewProjectCardState extends State<NewProjectCard> {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      height: 120,
+      height: 124,
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(10),
@@ -128,7 +128,7 @@ class _NewProjectCardState extends State<NewProjectCard> {
         color: Colors.transparent,
         child: _isEditing
             ? Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +145,7 @@ class _NewProjectCardState extends State<NewProjectCard> {
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 10,
-                          vertical: 10,
+                          vertical: 8,
                         ),
                         hintText: 'Project name... (Enter to save)',
                         hintStyle: GoogleFonts.inter(
