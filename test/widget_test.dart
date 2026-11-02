@@ -289,11 +289,12 @@ void main() {
     await tester.tap(find.text('A'));
     await tester.pumpAndSettle();
 
-    // Verify Sidebar displays user name, email, account info and settings
+    // Verify Sidebar displays user name, email and settings without clutter
     expect(find.text('Account & Settings'), findsOneWidget);
     expect(find.text('Alex Johnson'), findsOneWidget);
     expect(find.text('alex.johnson.developer@example.com'), findsWidgets);
-    expect(find.text('ACCOUNT INFORMATION'), findsOneWidget);
+    expect(find.text('ACCOUNT INFORMATION'), findsNothing);
+    expect(find.text('User ID (UID)'), findsNothing);
     expect(find.text('SETTINGS'), findsOneWidget);
     expect(find.text('Theme Mode'), findsOneWidget);
     expect(find.text('Backend Sync'), findsOneWidget);

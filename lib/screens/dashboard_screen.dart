@@ -8,6 +8,8 @@ import '../services/supabase_service.dart';
 import '../widgets/auth_dialog.dart';
 import '../widgets/new_project_card.dart';
 import '../widgets/profile_sidebar.dart';
+import '../widgets/sync_button.dart';
+import '../utils/error_helper.dart';
 import 'project_workspace_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -54,35 +56,124 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _createProject(String name) async {
     try {
       await _supabase.createProject(name);
-    } catch (e) {
       if (mounted) {
-        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to create project: $cleanError',
+              'Project "$name" created',
               style: GoogleFonts.inter(),
             ),
             backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final desc = ErrorHelper.describe(e, action: 'create project');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to create project: $desc',
+              style: GoogleFonts.inter(),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
     }
   }
 
-  Future<void> _deleteProject(String projectId) async {
+  Future<void> _confirmDeleteProject(Project project) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+              width: 1,
+            ),
+          ),
+          title: Text(
+            'Delete "${project.name}"?',
+            style: GoogleFonts.inter(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Text(
+            'Are you sure you want to delete this project and all its tasks? This action cannot be undone.',
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              color: isDark ? Colors.white70 : Colors.black87,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.inter(
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFEF4444),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                'Delete',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      await _deleteProject(project);
+    }
+  }
+
+  Future<void> _deleteProject(Project project) async {
     try {
-      await _supabase.deleteProject(projectId);
-    } catch (e) {
+      await _supabase.deleteProject(project.id);
       if (mounted) {
-        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to delete project: $cleanError',
+              'Project "${project.name}" deleted',
               style: GoogleFonts.inter(),
             ),
             backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final desc = ErrorHelper.describe(e, action: 'delete project');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to delete project: $desc',
+              style: GoogleFonts.inter(),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -111,127 +202,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
               bottom: BorderSide(color: borderColor, width: 1),
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           alignment: Alignment.center,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white : Colors.black,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'T',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? Colors.black : Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    'TaDa',
-                    style: GoogleFonts.inter(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                      color: isDark ? Colors.white : Colors.black,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF27272A)
-                          : const Color(0xFFF4F4F5),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: borderColor, width: 1),
-                    ),
-                    child: Text(
-                      'SCRATCHPAD',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white60 : Colors.black54,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  // Realtime Sync Status Indicator
-                  ValueListenableBuilder<bool>(
-                    valueListenable: _supabase.isLiveNotifier,
-                    builder: (context, isLive, _) {
-                      return Tooltip(
-                        message: isLive ? 'Realtime sync active' : 'Local scratchpad mode',
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 5,
-                          ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
                           decoration: BoxDecoration(
+                            color: isDark ? Colors.white : Colors.black,
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isDark
-                                  ? const Color(0xFF27272A)
-                                  : const Color(0xFFE4E4E7),
-                              width: 1,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'T',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: isDark ? Colors.black : Colors.white,
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: isLive
-                                      ? (isDark ? Colors.white : Colors.black)
-                                      : (isDark
-                                          ? const Color(0xFF71717A)
-                                          : const Color(0xFFA1A1AA)),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                isLive ? 'Synced' : 'Local Mode',
-                                style: GoogleFonts.jetBrainsMono(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : Colors.black87,
-                                ),
-                              ),
-                            ],
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'TaDa',
+                          style: GoogleFonts.inter(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
+                            color: isDark ? Colors.white : Colors.black,
                           ),
                         ),
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  if (widget.onToggleTheme != null)
-                    IconButton(
-                      icon: Icon(
-                        isDark ? AppIcons.sun : AppIcons.moon,
-                        size: 18,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                      tooltip: 'Toggle Theme',
-                      onPressed: widget.onToggleTheme,
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF27272A)
+                                : const Color(0xFFF4F4F5),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: borderColor, width: 1),
+                          ),
+                          child: Text(
+                            'SCRATCHPAD',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white60 : Colors.black54,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  const SizedBox(width: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SyncButton(isDense: true),
+                        const SizedBox(width: 4),
+                        if (widget.onToggleTheme != null)
+                          IconButton(
+                            icon: Icon(
+                              isDark ? AppIcons.sun : AppIcons.moon,
+                              size: 18,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                            tooltip: 'Toggle Theme',
+                            splashRadius: 18,
+                            onPressed: widget.onToggleTheme,
+                          ),
+                        const SizedBox(width: 2),
 
                   // Profile / Auth Button (Non-intrusive home page profile icon)
                   ValueListenableBuilder<User?>(
@@ -365,100 +411,115 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         }
                       }
 
-                      return CustomScrollView(
-                        slivers: [
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isDesktop ? 32 : 16,
-                              vertical: 24,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Projects',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -0.5,
-                                        ),
+                      return RefreshIndicator(
+                        onRefresh: () => _supabase.sync(isManual: true),
+                        color: isDark ? Colors.white : Colors.black,
+                        backgroundColor:
+                            isDark ? const Color(0xFF1E1E22) : Colors.white,
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isDesktop ? 32 : 16,
+                                vertical: 24,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Projects',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -0.5,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Instant capture scratchpads for your coding tasks',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 13,
+                                              color: isDark
+                                                  ? Colors.white54
+                                                  : Colors.black54,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Instant capture scratchpads for your coding tasks',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 13,
-                                          color: isDark
-                                              ? Colors.white54
-                                              : Colors.black54,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    '${projects.length} folders',
-                                    style: GoogleFonts.jetBrainsMono(
-                                      fontSize: 12,
-                                      color: isDark
-                                          ? Colors.white38
-                                          : Colors.black38,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      projects.length == 1
+                                          ? '1 project'
+                                          : '${projects.length} projects',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? Colors.white38
+                                            : Colors.black38,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isDesktop ? 32 : 16,
-                              vertical: 8,
-                            ),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: crossAxisCount,
-                                crossAxisSpacing: 14,
-                                mainAxisSpacing: 14,
-                                mainAxisExtent: 120,
+                            SliverPadding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isDesktop ? 32 : 16,
+                                vertical: 8,
                               ),
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  // First slot is always the "+ New Project" card
-                                  if (index == 0) {
-                                    return NewProjectCard(
-                                      key: const ValueKey('new_project_card'),
-                                      onCreate: _createProject,
+                              sliver: SliverGrid(
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: crossAxisCount,
+                                  crossAxisSpacing: 14,
+                                  mainAxisSpacing: 14,
+                                  mainAxisExtent: 120,
+                                ),
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    // First slot is always the "+ New Project" card
+                                    if (index == 0) {
+                                      return NewProjectCard(
+                                        key: const ValueKey('new_project_card'),
+                                        onCreate: _createProject,
+                                      );
+                                    }
+
+                                    final project = projects[index - 1];
+                                    final activeCount =
+                                        activeCounts[project.id] ??
+                                            project.activeTaskCount;
+
+                                    return _buildProjectCard(
+                                      key: ValueKey('project-${project.id}'),
+                                      context: context,
+                                      project: project,
+                                      activeCount: activeCount,
+                                      isDark: isDark,
+                                      borderColor: borderColor,
                                     );
-                                  }
-
-                                  final project = projects[index - 1];
-                                  final activeCount =
-                                      activeCounts[project.id] ??
-                                          project.activeTaskCount;
-
-                                  return _buildProjectFolderCard(
-                                    key: ValueKey('project-${project.id}'),
-                                    context: context,
-                                    project: project,
-                                    activeCount: activeCount,
-                                    isDark: isDark,
-                                    borderColor: borderColor,
-                                  );
-                                },
-                                childCount: projects.length + 1,
+                                  },
+                                  childCount: projects.length + 1,
+                                ),
                               ),
                             ),
-                          ),
-                          const SliverToBoxAdapter(
-                            child: SizedBox(height: 60),
-                          ),
-                        ],
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 60),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   );
@@ -471,7 +532,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildProjectFolderCard({
+  Widget _buildProjectCard({
     Key? key,
     required BuildContext context,
     required Project project,
@@ -529,7 +590,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
-                    // Quick-delete icon (instant delete)
+                    // Project delete icon (with confirmation dialog)
                     IconButton(
                       icon: Icon(
                         AppIcons.trash,
@@ -539,8 +600,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       splashRadius: 16,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      tooltip: 'Delete folder immediately',
-                      onPressed: () => _deleteProject(project.id),
+                      tooltip: 'Delete project',
+                      onPressed: () => _confirmDeleteProject(project),
                     ),
                   ],
                 ),

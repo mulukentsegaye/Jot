@@ -8,7 +8,9 @@ import '../constants/app_icons.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../services/supabase_service.dart';
+import '../utils/error_helper.dart';
 import '../utils/uuid.dart';
+import '../widgets/sync_button.dart';
 import '../widgets/task_tile.dart';
 
 class ProjectWorkspaceScreen extends StatefulWidget {
@@ -139,10 +141,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         setState(() {
           _pendingTasks.removeWhere((t) => t.id == newId);
         });
+        final desc = ErrorHelper.describe(error, action: 'add idea');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to add idea: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              'Failed to add idea: $desc',
               style: GoogleFonts.inter(color: Colors.white),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -174,10 +177,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         setState(() {
           _pendingStatusOverrides.remove(task.id);
         });
+        final desc = ErrorHelper.describe(error, action: 'update task');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to update task: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              'Failed to update task: $desc',
               style: GoogleFonts.inter(color: Colors.white),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -209,10 +213,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         setState(() {
           _pendingStatusOverrides.remove(task.id);
         });
+        final desc = ErrorHelper.describe(error, action: 'complete task');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to complete task: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              'Failed to complete task: $desc',
               style: GoogleFonts.inter(color: Colors.white),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -313,10 +318,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         setState(() {
           _pendingDeletions.remove(taskId);
         });
+        final desc = ErrorHelper.describe(error, action: 'delete task');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to delete task: ${error.toString().replaceAll('Exception: ', '').trim()}',
+              'Failed to delete task: $desc',
               style: GoogleFonts.inter(color: Colors.white),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -410,58 +416,69 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                   bottom: BorderSide(color: borderColor, width: 1),
                 ),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      AppIcons.arrowLeft,
-                      size: 20,
-                      color: isDark ? Colors.white : Colors.black,
-                    ),
-                    tooltip: 'Back to projects',
-                    splashRadius: 20,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
+              child: SafeArea(
+                bottom: false,
+                child: SizedBox(
+                  height: 60,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        Flexible(
-                          child: Text(
-                            widget.project.name,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                            ),
+                        IconButton(
+                          icon: Icon(
+                            AppIcons.arrowLeft,
+                            size: 20,
+                            color: isDark ? Colors.white : Colors.black,
+                          ),
+                          tooltip: 'Back to projects',
+                          splashRadius: 20,
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  widget.project.name,
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF27272A)
+                                      : const Color(0xFFF4F4F5),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  '${ideaTasks.length + workingTasks.length} active',
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 11,
+                                    color: isDark ? Colors.white70 : Colors.black87,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF27272A)
-                                : const Color(0xFFF4F4F5),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            '${ideaTasks.length + workingTasks.length} active',
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 11,
-                              color: isDark ? Colors.white70 : Colors.black87,
-                            ),
-                          ),
-                        ),
+                        const SizedBox(width: 8),
+                        SyncButton(isDense: true),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -537,8 +554,9 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                     color: isDark ? Colors.white : Colors.black,
                   ),
                   decoration: InputDecoration(
-                    hintText:
-                        'Capture task into Idea... (Press Enter for rapid entry)',
+                    hintText: _isDesktopPlatform
+                        ? 'Capture task into Idea... (Press Enter for rapid entry)'
+                        : 'Capture task into Idea...',
                     hintStyle: GoogleFonts.inter(
                       fontSize: 13,
                       color: isDark ? Colors.white38 : Colors.black38,
@@ -566,22 +584,29 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                 borderRadius: BorderRadius.circular(4),
                 onTap: () => _onQuickAddSubmit(_quickAddController.text),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  padding: _isDesktopPlatform
+                      ? const EdgeInsets.symmetric(horizontal: 6, vertical: 3)
+                      : const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     color: isDark
                         ? const Color(0xFF27272A)
                         : const Color(0xFFE4E4E7),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: Text(
-                    'ENTER ↵',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white60 : Colors.black54,
-                    ),
-                  ),
+                  child: _isDesktopPlatform
+                      ? Text(
+                          'ENTER ↵',
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white60 : Colors.black54,
+                          ),
+                        )
+                      : Icon(
+                          Icons.arrow_upward_rounded,
+                          size: 14,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
                 ),
               ),
             ],
@@ -704,21 +729,36 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         ),
         // Task List
         Expanded(
-          child: tasks.isEmpty
-              ? _buildEmptyState(title: title, isDark: isDark)
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: tasks.length,
-                  itemBuilder: (context, index) {
-                    final task = tasks[index];
-                    return TaskTile(
-                      task: task,
-                      onAdvance: _advanceTask,
-                      onFinish: _finishTask,
-                      onDelete: _deleteTask,
-                    );
-                  },
-                ),
+          child: RefreshIndicator(
+            onRefresh: () => _supabase.sync(isManual: true),
+            color: isDark ? Colors.white : Colors.black,
+            backgroundColor: isDark ? const Color(0xFF1E1E22) : Colors.white,
+            child: tasks.isEmpty
+                ? LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(minHeight: constraints.maxHeight),
+                        child: _buildEmptyState(title: title, isDark: isDark),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(12),
+                    itemCount: tasks.length,
+                    itemBuilder: (context, index) {
+                      final task = tasks[index];
+                      return TaskTile(
+                        task: task,
+                        onAdvance: _advanceTask,
+                        onFinish: _finishTask,
+                        onDelete: _deleteTask,
+                      );
+                    },
+                  ),
+          ),
         ),
       ],
     );
@@ -970,22 +1010,34 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     required String title,
     required bool isDark,
   }) {
-    if (tasks.isEmpty) {
-      return _buildEmptyState(title: title, isDark: isDark);
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      itemCount: tasks.length,
-      itemBuilder: (context, index) {
-        final task = tasks[index];
-        return TaskTile(
-          task: task,
-          onAdvance: _advanceTask,
-          onFinish: _finishTask,
-          onDelete: _deleteTask,
-        );
-      },
+    return RefreshIndicator(
+      onRefresh: () => _supabase.sync(isManual: true),
+      color: isDark ? Colors.white : Colors.black,
+      backgroundColor: isDark ? const Color(0xFF1E1E22) : Colors.white,
+      child: tasks.isEmpty
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: _buildEmptyState(title: title, isDark: isDark),
+                ),
+              ),
+            )
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              itemCount: tasks.length,
+              itemBuilder: (context, index) {
+                final task = tasks[index];
+                return TaskTile(
+                  task: task,
+                  onAdvance: _advanceTask,
+                  onFinish: _finishTask,
+                  onDelete: _deleteTask,
+                );
+              },
+            ),
     );
   }
 

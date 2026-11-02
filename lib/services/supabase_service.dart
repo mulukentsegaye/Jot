@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/supabase_config.dart';
 import '../models/project.dart';
+import '../models/sync_status.dart';
 import '../models/task_item.dart';
 import '../utils/uuid.dart';
+
+export '../models/sync_status.dart';
 
 class SupabaseService {
   SupabaseService._internal();
@@ -14,6 +19,10 @@ class SupabaseService {
   static const String _prefUrlKey = 'tada_supabase_url';
   static const String _prefAnonKey = 'tada_supabase_anon_key';
   static const String _prefMockUserEmailKey = 'tada_mock_user_email';
+  static const String _prefOfflineProjectsKey = 'tada_offline_projects_v2';
+  static const String _prefOfflineTasksKey = 'tada_offline_tasks_v2';
+  static const String _prefOfflinePendingOpsKey = 'tada_offline_pending_ops_v2';
+  static const String _prefLastSyncedTimeKey = 'tada_last_synced_time_v2';
 
   bool _initialized = false;
   bool _isPluginInitialized = false;
@@ -21,13 +30,24 @@ class SupabaseService {
   String? _activeAnonKey;
   User? _mockUser;
   StreamSubscription<AuthState>? _authSubscription;
+  DateTime? _lastSyncedAt;
+  bool _isSyncing = false;
 
   final ValueNotifier<bool> isLiveNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<User?> currentUserNotifier = ValueNotifier<User?>(null);
+  final ValueNotifier<SyncStatusInfo> syncStatusNotifier =
+      ValueNotifier<SyncStatusInfo>(
+    const SyncStatusInfo(
+      state: SyncState.localOnly,
+      label: 'Local Mode',
+      message: 'Running in local scratchpad mode.',
+    ),
+  );
 
   bool get isInitialized => _initialized;
   String? get activeUrl => _activeUrl;
   String? get activeAnonKey => _activeAnonKey;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
 
   User? get currentUser {
     if (isLiveSupabase) {
@@ -39,10 +59,13 @@ class SupabaseService {
     }
     return _mockUser;
   }
+
   bool get isAuthenticated => currentUser != null;
 
   bool get isLiveSupabase {
-    if (!_initialized || !_isPluginInitialized || _activeUrl == null) return false;
+    if (!_initialized || !_isPluginInitialized || _activeUrl == null) {
+      return false;
+    }
     final url = _activeUrl!.trim();
     return url.isNotEmpty &&
         url.startsWith('https://') &&
@@ -60,7 +83,7 @@ class SupabaseService {
     return Supabase.instance.client;
   }
 
-  // In-memory fallback broadcast streams for offline / sandbox testing
+  // Local persistent memory collections (single source of truth for UI)
   final StreamController<List<Project>> _localProjectsController =
       StreamController<List<Project>>.broadcast();
   final StreamController<List<TaskItem>> _localTasksController =
@@ -68,10 +91,9 @@ class SupabaseService {
 
   final List<Project> _localProjects = [];
   final List<TaskItem> _localTasks = [];
+  final List<PendingOp> _pendingOps = [];
 
-  /// Initialize Supabase client:
-  /// Prioritizes .env / SupabaseConfig. If configured, cleans any old mock cache
-  /// and establishes a direct live connection to Supabase.
+  /// Initialize Supabase client and load persistent offline cache.
   Future<void> initialize({String? url, String? anonKey}) async {
     String? effectiveUrl = url;
     String? effectiveKey = anonKey;
@@ -89,9 +111,59 @@ class SupabaseService {
         await prefs.remove(_prefUrlKey);
         await prefs.remove(_prefAnonKey);
         await prefs.remove(_prefMockUserEmailKey);
-      } else if (effectiveUrl == null && savedUrl != null && savedUrl.isNotEmpty) {
+      } else if (effectiveUrl == null &&
+          savedUrl != null &&
+          savedUrl.isNotEmpty) {
         effectiveUrl = savedUrl;
         effectiveKey = savedKey;
+      }
+
+      // Load persistent offline projects
+      final projectsJson = prefs.getString(_prefOfflineProjectsKey);
+      if (projectsJson != null && projectsJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(projectsJson) as List;
+          _localProjects.clear();
+          _localProjects.addAll(
+            decoded.map((j) => Project.fromJson(Map<String, dynamic>.from(j))),
+          );
+        } catch (e) {
+          debugPrint('[SupabaseService] Error loading cached projects: $e');
+        }
+      }
+
+      // Load persistent offline tasks
+      final tasksJson = prefs.getString(_prefOfflineTasksKey);
+      if (tasksJson != null && tasksJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(tasksJson) as List;
+          _localTasks.clear();
+          _localTasks.addAll(
+            decoded.map((j) => TaskItem.fromJson(Map<String, dynamic>.from(j))),
+          );
+        } catch (e) {
+          debugPrint('[SupabaseService] Error loading cached tasks: $e');
+        }
+      }
+
+      // Load persistent offline pending operations
+      final opsJson = prefs.getString(_prefOfflinePendingOpsKey);
+      if (opsJson != null && opsJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(opsJson) as List;
+          _pendingOps.clear();
+          _pendingOps.addAll(
+            decoded.map((j) => PendingOp.fromJson(Map<String, dynamic>.from(j))),
+          );
+        } catch (e) {
+          debugPrint('[SupabaseService] Error loading pending ops: $e');
+        }
+      }
+
+      // Load last synced timestamp
+      final lastSyncStr = prefs.getString(_prefLastSyncedTimeKey);
+      if (lastSyncStr != null) {
+        _lastSyncedAt = DateTime.tryParse(lastSyncStr);
       }
     } catch (e) {
       debugPrint('[SupabaseService] SharedPreferences notice: $e');
@@ -113,6 +185,15 @@ class SupabaseService {
     await _authSubscription?.cancel();
     _authSubscription = null;
 
+    // Seed initial sample data if completely empty on fresh install
+    if (_localProjects.isEmpty) {
+      _seedMockData();
+      unawaited(_persistLocalProjects());
+      unawaited(_persistLocalTasks());
+    } else {
+      _emitLocalUpdates();
+    }
+
     try {
       if (effectiveUrl.isEmpty ||
           effectiveUrl.contains('YOUR_PROJECT_ID') ||
@@ -123,10 +204,18 @@ class SupabaseService {
           effectiveKey == 'your-anon-key-here' ||
           effectiveKey == 'placeholder-anon-key') {
         _isPluginInitialized = false;
-        _seedMockData();
         _initialized = true;
         isLiveNotifier.value = false;
-        debugPrint('[SupabaseService] Unconfigured credentials. Running in local scratchpad mode.');
+        _setSyncStatus(
+          const SyncStatusInfo(
+            state: SyncState.localOnly,
+            label: 'Local Mode',
+            message: 'Running in local scratchpad mode.',
+          ),
+        );
+        debugPrint(
+          '[SupabaseService] Unconfigured credentials. Running in local scratchpad mode.',
+        );
         return;
       }
 
@@ -145,12 +234,34 @@ class SupabaseService {
         currentUserNotifier.value = data.session?.user;
       });
       debugPrint('[SupabaseService] Live Supabase connection active at $effectiveUrl');
+
+      // Initial synchronization attempt
+      _setSyncStatus(
+        SyncStatusInfo(
+          state: SyncState.syncing,
+          label: 'Syncing...',
+          message: 'Synchronizing with cloud...',
+          pendingCount: _pendingOps.length,
+          lastSyncedAt: _lastSyncedAt,
+        ),
+      );
+      unawaited(sync());
     } catch (e) {
       debugPrint('[SupabaseService] Supabase connection error: $e');
       _isPluginInitialized = false;
-      _seedMockData();
       _initialized = true;
       isLiveNotifier.value = false;
+      _setSyncStatus(
+        SyncStatusInfo(
+          state: SyncState.offline,
+          label: _pendingOps.isNotEmpty
+              ? 'Offline (${_pendingOps.length})'
+              : 'Offline',
+          message: 'Working offline. Scratchpads saved locally on device.',
+          pendingCount: _pendingOps.length,
+          lastSyncedAt: _lastSyncedAt,
+        ),
+      );
     }
   }
 
@@ -204,21 +315,349 @@ class SupabaseService {
     _localTasksController.add(List.unmodifiable(_localTasks));
   }
 
+  void _setSyncStatus(SyncStatusInfo status) {
+    syncStatusNotifier.value = status;
+  }
+
+  Future<void> _persistLocalProjects() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr =
+          jsonEncode(_localProjects.map((p) => p.toJson()).toList());
+      await prefs.setString(_prefOfflineProjectsKey, jsonStr);
+    } catch (e) {
+      debugPrint('[SupabaseService] Error persisting projects: $e');
+    }
+  }
+
+  Future<void> _persistLocalTasks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr = jsonEncode(_localTasks.map((t) => t.toJson()).toList());
+      await prefs.setString(_prefOfflineTasksKey, jsonStr);
+    } catch (e) {
+      debugPrint('[SupabaseService] Error persisting tasks: $e');
+    }
+  }
+
+  Future<void> _persistPendingOps() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr = jsonEncode(_pendingOps.map((op) => op.toJson()).toList());
+      await prefs.setString(_prefOfflinePendingOpsKey, jsonStr);
+    } catch (e) {
+      debugPrint('[SupabaseService] Error persisting pending ops: $e');
+    }
+  }
+
+  void _addPendingOp(PendingOp op) {
+    _pendingOps.add(op);
+    unawaited(_persistPendingOps());
+  }
+
   // ---------------------------------------------------------------------------
-  // Projects CRUD & Realtime Streams
+  // Sync Engine & Offline-First Synchronization
+  // ---------------------------------------------------------------------------
+
+  bool _isNetworkError(Object error) {
+    if (error is SocketException || error is TimeoutException) return true;
+    final str = error.toString().toLowerCase();
+    return str.contains('socketexception') ||
+        str.contains('failed host lookup') ||
+        str.contains('network is unreachable') ||
+        str.contains('connection refused') ||
+        str.contains('connection reset') ||
+        str.contains('connection timed out') ||
+        str.contains('clientexception') ||
+        str.contains('xmlhttprequest error') ||
+        str.contains('handshakeexception') ||
+        str.contains('software caused connection abort') ||
+        str.contains('no address associated with hostname');
+  }
+
+  String _formatTime(DateTime dt) {
+    final hour = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final ampm = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $ampm';
+  }
+
+  /// Synchronizes local scratchpads with the Supabase cloud backend.
+  /// Seamlessly handles offline execution, queued mutations, and pulling remote updates.
+  Future<void> sync({bool isManual = false}) async {
+    if (!isLiveSupabase) {
+      _setSyncStatus(
+        SyncStatusInfo(
+          state: SyncState.localOnly,
+          label: 'Local Mode',
+          message: 'Running in local scratchpad mode.',
+          pendingCount: 0,
+          lastSyncedAt: _lastSyncedAt,
+        ),
+      );
+      return;
+    }
+
+    if (_isSyncing) return;
+    _isSyncing = true;
+
+    _setSyncStatus(
+      SyncStatusInfo(
+        state: SyncState.syncing,
+        label: 'Syncing...',
+        message: isManual
+            ? 'Synchronizing scratchpad with cloud...'
+            : 'Background sync in progress...',
+        pendingCount: _pendingOps.length,
+        lastSyncedAt: _lastSyncedAt,
+      ),
+    );
+
+    try {
+      // 1. Probe connectivity to live Supabase backend with a 4-second timeout
+      await client
+          .from('projects')
+          .select('id')
+          .limit(1)
+          .timeout(const Duration(seconds: 4));
+
+      // 2. Network reachable! Flush pending offline mutations
+      await _flushPendingOpsInternal();
+
+      // 3. Fetch latest projects and tasks from cloud
+      final remoteProjectsRes = await client
+          .from('projects')
+          .select()
+          .order('created_at', ascending: false)
+          .timeout(const Duration(seconds: 8));
+
+      final remoteTasksRes = await client
+          .from('tasks')
+          .select()
+          .order('created_at', ascending: false)
+          .timeout(const Duration(seconds: 8));
+
+      final remoteProjects = (remoteProjectsRes as List)
+          .map((j) => Project.fromJson(Map<String, dynamic>.from(j)))
+          .toList();
+
+      final remoteTasks = (remoteTasksRes as List)
+          .map((j) => TaskItem.fromJson(Map<String, dynamic>.from(j)))
+          .toList();
+
+      // 4. Merge remote data with local cache without losing local-only edits
+      _mergeRemoteData(remoteProjects, remoteTasks);
+
+      // 5. Persist merged data to local storage
+      await _persistLocalProjects();
+      await _persistLocalTasks();
+      _emitLocalUpdates();
+
+      _lastSyncedAt = DateTime.now();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _prefLastSyncedTimeKey,
+          _lastSyncedAt!.toIso8601String(),
+        );
+      } catch (_) {}
+
+      _setSyncStatus(
+        SyncStatusInfo(
+          state: SyncState.synced,
+          label: 'Synced',
+          message:
+              'All scratchpads synced with cloud (${_formatTime(_lastSyncedAt!)})',
+          lastSyncedAt: _lastSyncedAt,
+          pendingCount: 0,
+        ),
+      );
+    } catch (e) {
+      if (_isNetworkError(e)) {
+        debugPrint('[SupabaseService] Offline condition detected: $e');
+        final pendingMsg = _pendingOps.isNotEmpty
+            ? 'Working offline (${_pendingOps.length} change(s) saved locally, will sync when connected)'
+            : 'Working offline. Scratchpads saved locally on device.';
+        _setSyncStatus(
+          SyncStatusInfo(
+            state: SyncState.offline,
+            label: _pendingOps.isNotEmpty
+                ? 'Offline (${_pendingOps.length})'
+                : 'Offline',
+            message: pendingMsg,
+            lastSyncedAt: _lastSyncedAt,
+            pendingCount: _pendingOps.length,
+          ),
+        );
+      } else {
+        final errText = e.toString().replaceAll('Exception: ', '').trim();
+        debugPrint('[SupabaseService] Sync error: $errText');
+        _setSyncStatus(
+          SyncStatusInfo(
+            state: SyncState.error,
+            label: 'Not Synced',
+            message: 'Could not sync with cloud: $errText. Tap to retry.',
+            lastSyncedAt: _lastSyncedAt,
+            pendingCount: _pendingOps.length,
+            errorMessage: errText,
+          ),
+        );
+      }
+    } finally {
+      _isSyncing = false;
+    }
+  }
+
+  Future<void> _flushPendingOps() async {
+    if (!isLiveSupabase || _pendingOps.isEmpty) return;
+    try {
+      await sync();
+    } catch (_) {}
+  }
+
+  Future<void> _flushPendingOpsInternal() async {
+    if (_pendingOps.isEmpty) return;
+
+    final opsToProcess = List<PendingOp>.from(_pendingOps);
+    for (final op in opsToProcess) {
+      try {
+        switch (op.type) {
+          case PendingOpType.createProject:
+            final payload = Map<String, dynamic>.from(op.payload);
+            try {
+              await client.from('projects').insert(payload);
+            } catch (_) {
+              payload.remove('user_id');
+              await client.from('projects').insert(payload);
+            }
+            break;
+          case PendingOpType.deleteProject:
+            await client.from('projects').delete().eq('id', op.payload['id']);
+            break;
+          case PendingOpType.createTask:
+            final payload = Map<String, dynamic>.from(op.payload);
+            try {
+              await client.from('tasks').insert(payload);
+            } catch (_) {
+              payload.remove('user_id');
+              await client.from('tasks').insert(payload);
+            }
+            break;
+          case PendingOpType.updateTaskStatus:
+            await client.from('tasks').update({
+              'status': op.payload['status'],
+            }).eq('id', op.payload['id']);
+            break;
+          case PendingOpType.deleteTask:
+            await client.from('tasks').delete().eq('id', op.payload['id']);
+            break;
+        }
+        _pendingOps.removeWhere((o) => o.id == op.id && o.type == op.type);
+        await _persistPendingOps();
+      } catch (e) {
+        if (_isNetworkError(e)) {
+          rethrow;
+        }
+        debugPrint('[SupabaseService] Permanent op failure, clearing: $e');
+        _pendingOps.removeWhere((o) => o.id == op.id && o.type == op.type);
+        await _persistPendingOps();
+      }
+    }
+  }
+
+  void _mergeRemoteData(
+    List<Project> remoteProjects,
+    List<TaskItem> remoteTasks,
+  ) {
+    final pendingCreateProjectIds = _pendingOps
+        .where((op) => op.type == PendingOpType.createProject)
+        .map((op) => op.id)
+        .toSet();
+
+    final pendingDeleteProjectIds = _pendingOps
+        .where((op) => op.type == PendingOpType.deleteProject)
+        .map((op) => op.id)
+        .toSet();
+
+    final pendingCreateTaskIds = _pendingOps
+        .where((op) => op.type == PendingOpType.createTask)
+        .map((op) => op.id)
+        .toSet();
+
+    final pendingDeleteTaskIds = _pendingOps
+        .where((op) => op.type == PendingOpType.deleteTask)
+        .map((op) => op.id)
+        .toSet();
+
+    // 1. Merge Projects
+    final Map<String, Project> projectMap = {};
+    for (final p in remoteProjects) {
+      if (!pendingDeleteProjectIds.contains(p.id)) {
+        projectMap[p.id] = p;
+      }
+    }
+    for (final p in _localProjects) {
+      if (pendingCreateProjectIds.contains(p.id) &&
+          !pendingDeleteProjectIds.contains(p.id)) {
+        projectMap[p.id] = p;
+      }
+    }
+    _localProjects.clear();
+    _localProjects.addAll(projectMap.values);
+    _localProjects.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    // 2. Merge Tasks
+    final Map<String, TaskItem> taskMap = {};
+    for (final t in remoteTasks) {
+      if (!pendingDeleteTaskIds.contains(t.id)) {
+        // Apply status override if pending
+        final statusOp = _pendingOps.lastWhere(
+          (op) =>
+              op.id == t.id && op.type == PendingOpType.updateTaskStatus,
+          orElse: () => PendingOp(
+            id: '',
+            type: PendingOpType.updateTaskStatus,
+            payload: {},
+            timestamp: DateTime(0),
+          ),
+        );
+        if (statusOp.id.isNotEmpty && statusOp.payload.containsKey('status')) {
+          taskMap[t.id] = t.copyWith(
+            status: TaskStatus.fromString(statusOp.payload['status']),
+          );
+        } else {
+          taskMap[t.id] = t;
+        }
+      }
+    }
+    for (final t in _localTasks) {
+      if (pendingCreateTaskIds.contains(t.id) &&
+          !pendingDeleteTaskIds.contains(t.id)) {
+        taskMap[t.id] = t;
+      }
+    }
+    _localTasks.clear();
+    _localTasks.addAll(taskMap.values);
+    _localTasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    // Recalculate active counts
+    for (int i = 0; i < _localProjects.length; i++) {
+      final pid = _localProjects[i].id;
+      final activeCount = _localTasks
+          .where((t) => t.projectId == pid && t.status.isActive)
+          .length;
+      _localProjects[i] =
+          _localProjects[i].copyWith(activeTaskCount: activeCount);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects CRUD & Offline-First Streams
   // ---------------------------------------------------------------------------
 
   Stream<List<Project>> streamProjects() {
-    if (!isLiveSupabase) {
-      return Stream.value(List<Project>.from(_localProjects))
-          .concatWith([_localProjectsController.stream]);
-    }
-
-    return client
-        .from('projects')
-        .stream(primaryKey: ['id'])
-        .order('created_at', ascending: false)
-        .map((rows) => rows.map((json) => Project.fromJson(json)).toList());
+    return Stream.value(List<Project>.unmodifiable(_localProjects))
+        .concatWith([_localProjectsController.stream]);
   }
 
   Future<Project> createProject(String name) async {
@@ -227,53 +666,248 @@ class SupabaseService {
       throw ArgumentError('Project name cannot be empty');
     }
 
-    if (!isLiveSupabase) {
-      final newProject = Project(
-        id: 'p-${DateTime.now().millisecondsSinceEpoch}',
-        name: trimmed,
-        createdAt: DateTime.now(),
-        activeTaskCount: 0,
-      );
-      _localProjects.insert(0, newProject);
-      _emitLocalUpdates();
-      return newProject;
-    }
+    final projectId = generateUuid();
+    final newProject = Project(
+      id: projectId,
+      name: trimmed,
+      createdAt: DateTime.now(),
+      activeTaskCount: 0,
+    );
 
-    final payload = <String, dynamic>{'name': trimmed};
-    if (currentUser != null) {
-      payload['user_id'] = currentUser!.id;
-    }
+    _localProjects.insert(0, newProject);
+    await _persistLocalProjects();
+    _emitLocalUpdates();
 
-    try {
-      final response = await client
-          .from('projects')
-          .insert(payload)
-          .select()
-          .single();
-      return Project.fromJson(response);
-    } catch (e) {
-      // Fallback gracefully if user_id column doesn't exist on remote table
-      if (payload.containsKey('user_id')) {
-        final fallback = await client
-            .from('projects')
-            .insert({'name': trimmed})
-            .select()
-            .single();
-        return Project.fromJson(fallback);
+    if (isLiveSupabase) {
+      final payload = <String, dynamic>{
+        'id': projectId,
+        'name': trimmed,
+      };
+      if (currentUser != null) {
+        payload['user_id'] = currentUser!.id;
       }
-      rethrow;
+      _addPendingOp(
+        PendingOp(
+          id: projectId,
+          type: PendingOpType.createProject,
+          payload: payload,
+          timestamp: DateTime.now(),
+        ),
+      );
+      unawaited(_flushPendingOps());
     }
+
+    return newProject;
   }
 
   Future<void> deleteProject(String projectId) async {
-    if (!isLiveSupabase) {
-      _localProjects.removeWhere((p) => p.id == projectId);
-      _localTasks.removeWhere((t) => t.projectId == projectId);
-      _emitLocalUpdates();
-      return;
+    _localProjects.removeWhere((p) => p.id == projectId);
+    _localTasks.removeWhere((t) => t.projectId == projectId);
+    await _persistLocalProjects();
+    await _persistLocalTasks();
+    _emitLocalUpdates();
+
+    if (isLiveSupabase) {
+      _pendingOps.removeWhere(
+        (op) =>
+            op.id == projectId ||
+            (op.payload.containsKey('project_id') &&
+                op.payload['project_id'] == projectId),
+      );
+      _addPendingOp(
+        PendingOp(
+          id: projectId,
+          type: PendingOpType.deleteProject,
+          payload: {'id': projectId},
+          timestamp: DateTime.now(),
+        ),
+      );
+      unawaited(_flushPendingOps());
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tasks CRUD & Offline-First Streams
+  // ---------------------------------------------------------------------------
+
+  Stream<List<TaskItem>> streamTasks(String projectId) {
+    return Stream.value(
+      List<TaskItem>.unmodifiable(
+        _localTasks.where((t) => t.projectId == projectId).toList(),
+      ),
+    ).concatWith([
+      _localTasksController.stream.map(
+        (tasks) => tasks.where((t) => t.projectId == projectId).toList(),
+      ),
+    ]);
+  }
+
+  Stream<List<TaskItem>> streamAllTasks() {
+    return Stream.value(List<TaskItem>.unmodifiable(_localTasks))
+        .concatWith([_localTasksController.stream]);
+  }
+
+  Future<TaskItem> createTask({
+    String? id,
+    required String projectId,
+    required String content,
+    TaskStatus status = TaskStatus.idea,
+  }) async {
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Task content cannot be empty');
     }
 
-    await client.from('projects').delete().eq('id', projectId);
+    final taskId = id ?? generateUuid();
+    final newTask = TaskItem(
+      id: taskId,
+      projectId: projectId,
+      content: trimmed,
+      status: status,
+      createdAt: DateTime.now(),
+    );
+
+    final existingIndex = _localTasks.indexWhere((t) => t.id == taskId);
+    if (existingIndex != -1) {
+      _localTasks[existingIndex] = newTask;
+    } else {
+      _localTasks.insert(0, newTask);
+    }
+    _updateLocalProjectCount(projectId);
+    await _persistLocalTasks();
+    _emitLocalUpdates();
+
+    if (isLiveSupabase) {
+      final payload = <String, dynamic>{
+        'id': taskId,
+        'project_id': projectId,
+        'content': trimmed,
+        'status': status.value,
+      };
+      if (currentUser != null) {
+        payload['user_id'] = currentUser!.id;
+      }
+      _addPendingOp(
+        PendingOp(
+          id: taskId,
+          type: PendingOpType.createTask,
+          payload: payload,
+          timestamp: DateTime.now(),
+        ),
+      );
+      unawaited(_flushPendingOps());
+    }
+
+    return newTask;
+  }
+
+  Future<void> updateTaskStatus({
+    required String taskId,
+    required TaskStatus newStatus,
+  }) async {
+    final index = _localTasks.indexWhere((t) => t.id == taskId);
+    if (index != -1) {
+      final task = _localTasks[index];
+      _localTasks[index] = task.copyWith(status: newStatus);
+      _updateLocalProjectCount(task.projectId);
+      await _persistLocalTasks();
+      _emitLocalUpdates();
+    }
+
+    if (isLiveSupabase) {
+      final createOpIndex = _pendingOps.indexWhere(
+        (op) => op.id == taskId && op.type == PendingOpType.createTask,
+      );
+      if (createOpIndex != -1) {
+        _pendingOps[createOpIndex].payload['status'] = newStatus.value;
+        await _persistPendingOps();
+      } else {
+        _addPendingOp(
+          PendingOp(
+            id: taskId,
+            type: PendingOpType.updateTaskStatus,
+            payload: {'id': taskId, 'status': newStatus.value},
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
+      unawaited(_flushPendingOps());
+    }
+  }
+
+  Future<void> deleteTask(String taskId) async {
+    final index = _localTasks.indexWhere((t) => t.id == taskId);
+    if (index != -1) {
+      final projectId = _localTasks[index].projectId;
+      _localTasks.removeAt(index);
+      _updateLocalProjectCount(projectId);
+      await _persistLocalTasks();
+      _emitLocalUpdates();
+    }
+
+    if (isLiveSupabase) {
+      final wasPendingCreate = _pendingOps.any(
+        (op) => op.id == taskId && op.type == PendingOpType.createTask,
+      );
+      _pendingOps.removeWhere((op) => op.id == taskId);
+      await _persistPendingOps();
+
+      if (!wasPendingCreate) {
+        _addPendingOp(
+          PendingOp(
+            id: taskId,
+            type: PendingOpType.deleteTask,
+            payload: {'id': taskId},
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
+      unawaited(_flushPendingOps());
+    }
+  }
+
+  Future<void> clearTestedTasks(String projectId) async {
+    final testedTasks = _localTasks
+        .where((t) => t.projectId == projectId && t.status == TaskStatus.tested)
+        .toList();
+    _localTasks.removeWhere(
+      (t) => t.projectId == projectId && t.status == TaskStatus.tested,
+    );
+    _updateLocalProjectCount(projectId);
+    await _persistLocalTasks();
+    _emitLocalUpdates();
+
+    if (isLiveSupabase) {
+      for (final t in testedTasks) {
+        final wasPendingCreate = _pendingOps.any(
+          (op) => op.id == t.id && op.type == PendingOpType.createTask,
+        );
+        _pendingOps.removeWhere((op) => op.id == t.id);
+        if (!wasPendingCreate) {
+          _addPendingOp(
+            PendingOp(
+              id: t.id,
+              type: PendingOpType.deleteTask,
+              payload: {'id': t.id},
+              timestamp: DateTime.now(),
+            ),
+          );
+        }
+      }
+      await _persistPendingOps();
+      unawaited(_flushPendingOps());
+    }
+  }
+
+  void _updateLocalProjectCount(String projectId) {
+    final pIndex = _localProjects.indexWhere((p) => p.id == projectId);
+    if (pIndex != -1) {
+      final activeCount = _localTasks
+          .where((t) => t.projectId == projectId && t.status.isActive)
+          .length;
+      _localProjects[pIndex] =
+          _localProjects[pIndex].copyWith(activeTaskCount: activeCount);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -304,6 +938,8 @@ class SupabaseService {
       password: password,
     );
     currentUserNotifier.value = response.user;
+    // Trigger sync for authenticated user
+    unawaited(sync());
     return response;
   }
 
@@ -356,11 +992,9 @@ class SupabaseService {
       );
     }
 
-    // Only set as logged in if Supabase issued a valid session immediately
-    // (i.e. if email confirmation is turned off in Supabase settings).
-    // If confirmation is required, session is null and the user must verify their email first.
     if (response.session != null) {
       currentUserNotifier.value = response.user;
+      unawaited(sync());
     }
 
     return response;
@@ -407,6 +1041,11 @@ class SupabaseService {
     currentUserNotifier.value = user;
   }
 
+  @visibleForTesting
+  void setSyncStatusForTesting(SyncStatusInfo status) {
+    syncStatusNotifier.value = status;
+  }
+
   /// Sign out from Supabase
   Future<void> signOut() async {
     _mockUser = null;
@@ -421,7 +1060,7 @@ class SupabaseService {
     }
   }
 
-  /// Send password reset email via real Supabase Auth
+  /// Sends a password recovery email to the user
   Future<void> resetPasswordForEmail(String email) async {
     final cleanEmail = email.trim();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
@@ -456,7 +1095,7 @@ class SupabaseService {
     );
   }
 
-  /// Verify OTP token (6-digit code) sent via email during signup
+  /// Verifies a 6-digit confirmation OTP code for signup verification
   Future<AuthResponse> verifyEmailOtp({
     required String email,
     required String token,
@@ -483,188 +1122,17 @@ class SupabaseService {
     );
 
     if (response.user == null) {
-      throw const AuthException('Verification failed: Invalid or expired code.');
+      throw const AuthException(
+        'Verification failed: Invalid or expired code.',
+      );
     }
 
     if (response.session != null) {
       currentUserNotifier.value = response.user;
+      unawaited(sync());
     }
 
     return response;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Tasks CRUD & Realtime Streams
-  // ---------------------------------------------------------------------------
-
-  Stream<List<TaskItem>> streamTasks(String projectId) {
-    if (!isLiveSupabase) {
-      return Stream.value(
-        _localTasks.where((t) => t.projectId == projectId).toList(),
-      ).concatWith([
-        _localTasksController.stream.map(
-          (tasks) => tasks.where((t) => t.projectId == projectId).toList(),
-        ),
-      ]);
-    }
-
-    return client
-        .from('tasks')
-        .stream(primaryKey: ['id'])
-        .eq('project_id', projectId)
-        .order('created_at', ascending: false)
-        .map((rows) => rows.map((json) => TaskItem.fromJson(json)).toList());
-  }
-
-  Stream<List<TaskItem>> streamAllTasks() {
-    if (!isLiveSupabase) {
-      return Stream.value(List<TaskItem>.from(_localTasks))
-          .concatWith([_localTasksController.stream]);
-    }
-
-    return client
-        .from('tasks')
-        .stream(primaryKey: ['id'])
-        .map((rows) => rows.map((json) => TaskItem.fromJson(json)).toList());
-  }
-
-  Future<TaskItem> createTask({
-    String? id,
-    required String projectId,
-    required String content,
-    TaskStatus status = TaskStatus.idea,
-  }) async {
-    final trimmed = content.trim();
-    if (trimmed.isEmpty) {
-      throw ArgumentError('Task content cannot be empty');
-    }
-
-    final taskId = id ?? generateUuid();
-
-    if (!isLiveSupabase) {
-      final newTask = TaskItem(
-        id: taskId,
-        projectId: projectId,
-        content: trimmed,
-        status: status,
-        createdAt: DateTime.now(),
-      );
-      _localTasks.insert(0, newTask);
-      _updateLocalProjectCount(projectId);
-      _emitLocalUpdates();
-      return newTask;
-    }
-
-    final payload = <String, dynamic>{
-      'id': taskId,
-      'project_id': projectId,
-      'content': trimmed,
-      'status': status.value,
-    };
-    if (currentUser != null) {
-      payload['user_id'] = currentUser!.id;
-    }
-
-    try {
-      final response = await client
-          .from('tasks')
-          .insert(payload)
-          .select()
-          .single();
-      return TaskItem.fromJson(response);
-    } catch (e) {
-      // Fallback gracefully without custom id or user_id if DB schema differs
-      final fallbackPayload = <String, dynamic>{
-        'project_id': projectId,
-        'content': trimmed,
-        'status': status.value,
-      };
-      if (currentUser != null) {
-        fallbackPayload['user_id'] = currentUser!.id;
-      }
-      try {
-        final fallback = await client
-            .from('tasks')
-            .insert(fallbackPayload)
-            .select()
-            .single();
-        return TaskItem.fromJson(fallback);
-      } catch (_) {
-        final minimal = await client
-            .from('tasks')
-            .insert({
-              'project_id': projectId,
-              'content': trimmed,
-              'status': status.value,
-            })
-            .select()
-            .single();
-        return TaskItem.fromJson(minimal);
-      }
-    }
-  }
-
-  Future<void> updateTaskStatus({
-    required String taskId,
-    required TaskStatus newStatus,
-  }) async {
-    if (!isLiveSupabase) {
-      final index = _localTasks.indexWhere((t) => t.id == taskId);
-      if (index != -1) {
-        final task = _localTasks[index];
-        _localTasks[index] = task.copyWith(status: newStatus);
-        _updateLocalProjectCount(task.projectId);
-        _emitLocalUpdates();
-      }
-      return;
-    }
-
-    await client.from('tasks').update({
-      'status': newStatus.value,
-    }).eq('id', taskId);
-  }
-
-  Future<void> deleteTask(String taskId) async {
-    if (!isLiveSupabase) {
-      final index = _localTasks.indexWhere((t) => t.id == taskId);
-      if (index != -1) {
-        final projectId = _localTasks[index].projectId;
-        _localTasks.removeAt(index);
-        _updateLocalProjectCount(projectId);
-        _emitLocalUpdates();
-      }
-      return;
-    }
-
-    await client.from('tasks').delete().eq('id', taskId);
-  }
-
-  Future<void> clearTestedTasks(String projectId) async {
-    if (!isLiveSupabase) {
-      _localTasks.removeWhere(
-        (t) => t.projectId == projectId && t.status == TaskStatus.tested,
-      );
-      _updateLocalProjectCount(projectId);
-      _emitLocalUpdates();
-      return;
-    }
-
-    await client
-        .from('tasks')
-        .delete()
-        .eq('project_id', projectId)
-        .eq('status', TaskStatus.tested.value);
-  }
-
-  void _updateLocalProjectCount(String projectId) {
-    final pIndex = _localProjects.indexWhere((p) => p.id == projectId);
-    if (pIndex != -1) {
-      final activeCount = _localTasks
-          .where((t) => t.projectId == projectId && t.status.isActive)
-          .length;
-      _localProjects[pIndex] =
-          _localProjects[pIndex].copyWith(activeTaskCount: activeCount);
-    }
   }
 }
 

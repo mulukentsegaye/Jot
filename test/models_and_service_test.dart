@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tada/models/project.dart';
 import 'package:tada/models/task_item.dart';
+import 'package:tada/models/sync_status.dart';
 import 'package:tada/services/supabase_service.dart';
 import 'package:tada/utils/uuid.dart';
 

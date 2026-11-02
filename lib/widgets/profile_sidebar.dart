@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/app_icons.dart';
 import '../services/supabase_service.dart';
+import '../utils/error_helper.dart';
 import 'auth_dialog.dart';
 
 /// A sleek side bar displaying user profile details and settings.
@@ -14,17 +14,6 @@ class ProfileSidebar extends StatelessWidget {
     super.key,
     this.onToggleTheme,
   });
-
-  String _formatDate(String? iso) {
-    if (iso == null || iso.isEmpty) return 'Recent';
-    final dt = DateTime.tryParse(iso);
-    if (dt == null) return iso;
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -184,44 +173,67 @@ class ProfileSidebar extends StatelessWidget {
                               spacing: 6,
                               runSpacing: 6,
                               children: [
-                                // Cloud / Local Badge
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: innerBg,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                        color: borderColor, width: 1),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: isLive
-                                              ? const Color(0xFF22C55E)
-                                              : const Color(0xFFA1A1AA),
-                                        ),
+                                // Cloud / Offline Sync Status Badge
+                                ValueListenableBuilder<SyncStatusInfo>(
+                                  valueListenable: supabase.syncStatusNotifier,
+                                  builder: (context, syncStatus, _) {
+                                    Color dotColor;
+                                    switch (syncStatus.state) {
+                                      case SyncState.synced:
+                                        dotColor = const Color(0xFF22C55E);
+                                        break;
+                                      case SyncState.syncing:
+                                        dotColor = isDark
+                                            ? Colors.white
+                                            : Colors.black;
+                                        break;
+                                      case SyncState.offline:
+                                        dotColor = const Color(0xFFF59E0B);
+                                        break;
+                                      case SyncState.error:
+                                        dotColor = const Color(0xFFEF4444);
+                                        break;
+                                      case SyncState.localOnly:
+                                        dotColor = const Color(0xFFA1A1AA);
+                                        break;
+                                    }
+
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: innerBg,
+                                        borderRadius:
+                                            BorderRadius.circular(6),
+                                        border: Border.all(
+                                            color: borderColor, width: 1),
                                       ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        isLive
-                                            ? 'Cloud Synced'
-                                            : 'Local Scratchpad',
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : Colors.black87,
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: dotColor,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            syncStatus.label,
+                                            style: GoogleFonts.jetBrainsMono(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : Colors.black87,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    );
+                                  },
                                 ),
                                 if (isAuthenticated && isEmailConfirmed)
                                   Container(
@@ -263,118 +275,7 @@ class ProfileSidebar extends StatelessWidget {
                         ),
                       ),
 
-                      const SizedBox(height: 24),
-
-                      // Section: All the other infos
-                      Text(
-                        'ACCOUNT INFORMATION',
-                        style: GoogleFonts.jetBrainsMono(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: isDark ? Colors.white38 : Colors.black38,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: borderColor, width: 1),
-                        ),
-                        child: Column(
-                          children: [
-                            if (isAuthenticated) ...[
-                              // User ID (UID)
-                              _buildInfoRow(
-                                isDark: isDark,
-                                label: 'User ID (UID)',
-                                valueWidget: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        user.id,
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 11,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : Colors.black87,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.copy_rounded,
-                                          size: 14),
-                                      tooltip: 'Copy UID',
-                                      splashRadius: 14,
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(),
-                                      onPressed: () {
-                                        Clipboard.setData(
-                                            ClipboardData(text: user.id));
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'User ID copied to clipboard',
-                                              style: GoogleFonts.inter(),
-                                            ),
-                                            duration:
-                                                const Duration(seconds: 2),
-                                            behavior:
-                                                SnackBarBehavior.floating,
-                                            backgroundColor:
-                                                const Color(0xFF18181B),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Divider(color: borderColor, height: 20),
-                              // Full Email
-                              _buildInfoRow(
-                                isDark: isDark,
-                                label: 'Email',
-                                valueText: email.isNotEmpty ? email : 'N/A',
-                              ),
-                              Divider(color: borderColor, height: 20),
-                              // Member Since
-                              _buildInfoRow(
-                                isDark: isDark,
-                                label: 'Member Since',
-                                valueText: _formatDate(user.createdAt),
-                              ),
-                              if (user.lastSignInAt != null) ...[
-                                Divider(color: borderColor, height: 20),
-                                _buildInfoRow(
-                                  isDark: isDark,
-                                  label: 'Last Sign In',
-                                  valueText: _formatDate(user.lastSignInAt),
-                                ),
-                              ],
-                            ] else ...[
-                              _buildInfoRow(
-                                isDark: isDark,
-                                label: 'Status',
-                                valueText: 'Guest (Not Signed In)',
-                              ),
-                              Divider(color: borderColor, height: 20),
-                              _buildInfoRow(
-                                isDark: isDark,
-                                label: 'Data Storage',
-                                valueText: 'Local Browser/Device Storage',
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
 
                       // Section: Settings
                       Text(
@@ -566,17 +467,31 @@ class ProfileSidebar extends StatelessWidget {
                           onPressed: () async {
                             final messenger = ScaffoldMessenger.of(context);
                             Navigator.of(context).pop();
-                            await supabase.signOut();
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Signed out successfully',
-                                  style: GoogleFonts.inter(),
+                            try {
+                              await supabase.signOut();
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Signed out successfully',
+                                    style: GoogleFonts.inter(),
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: const Color(0xFF18181B),
                                 ),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: const Color(0xFF18181B),
-                              ),
-                            );
+                              );
+                            } catch (e) {
+                              final desc = ErrorHelper.describe(e, action: 'sign out');
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Failed to sign out: $desc',
+                                    style: GoogleFonts.inter(),
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: const Color(0xFF18181B),
+                                ),
+                              );
+                            }
                           },
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -644,39 +559,6 @@ class ProfileSidebar extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildInfoRow({
-    required bool isDark,
-    required String label,
-    String? valueText,
-    Widget? valueWidget,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: GoogleFonts.jetBrainsMono(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: isDark ? Colors.white38 : Colors.black38,
-          ),
-        ),
-        const SizedBox(height: 3),
-        valueWidget ??
-            Text(
-              valueText ?? '',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-      ],
     );
   }
 }

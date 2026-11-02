@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_icons.dart';
+import '../utils/error_helper.dart';
 
 class NewProjectCard extends StatefulWidget {
   final Future<void> Function(String name) onCreate;
@@ -45,7 +46,21 @@ class _NewProjectCardState extends State<NewProjectCard> {
 
   Future<void> _submit() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _isSubmitting) return;
+    if (_isSubmitting) return;
+
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Please enter a project name before saving.',
+            style: GoogleFonts.inter(),
+          ),
+          backgroundColor: const Color(0xFF18181B),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     _controller.clear();
     setState(() {
@@ -61,10 +76,15 @@ class _NewProjectCardState extends State<NewProjectCard> {
           _isEditing = true;
           _controller.text = text;
         });
+        final desc = ErrorHelper.describe(e, action: 'create project');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to create project: $e'),
-            backgroundColor: Colors.redAccent,
+            content: Text(
+              'Failed to create project: $desc',
+              style: GoogleFonts.inter(),
+            ),
+            backgroundColor: const Color(0xFF18181B),
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }

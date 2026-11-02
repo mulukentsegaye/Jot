@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/app_icons.dart';
 import '../services/supabase_service.dart';
+import '../utils/error_helper.dart';
 
 /// Shows either the AuthDialog (if signed out) or UserProfileDialog (if signed in).
 void showAuthOrProfileDialog(BuildContext context) {
@@ -46,6 +47,22 @@ class _AuthDialogState extends State<AuthDialog> {
   bool _isVerifyingOtp = false;
   String? _errorMessage;
   String? _successMessage;
+  bool _isOffline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkOfflineStatus();
+  }
+
+  Future<void> _checkOfflineStatus() async {
+    final offline = await ErrorHelper.isOffline();
+    if (mounted && offline) {
+      setState(() {
+        _isOffline = true;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -124,10 +141,28 @@ class _AuthDialogState extends State<AuthDialog> {
     // DNS pre-flight domain check (skips web & automated test environments)
     final domain = email.split('@').last.toLowerCase().trim();
     if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      final isOffline = await ErrorHelper.isOffline();
+      if (isOffline) {
+        setState(() {
+          _errorMessage =
+              'You appear to be offline. Please check your internet connection to ${_isSignUp ? 'create an account' : 'sign in'}.';
+          _isLoading = false;
+        });
+        return;
+      }
       try {
         final lookup = await InternetAddress.lookup(domain)
             .timeout(const Duration(seconds: 2));
         if (lookup.isEmpty) {
+          final isOfflineNow = await ErrorHelper.isOffline();
+          if (isOfflineNow) {
+            setState(() {
+              _errorMessage =
+                  'You appear to be offline. Please check your internet connection to ${_isSignUp ? 'create an account' : 'sign in'}.';
+              _isLoading = false;
+            });
+            return;
+          }
           setState(() {
             _errorMessage =
                 'The domain "@$domain" does not exist. Please check your spelling.';
@@ -136,9 +171,18 @@ class _AuthDialogState extends State<AuthDialog> {
           return;
         }
       } catch (_) {
+        final isOfflineNow = await ErrorHelper.isOffline();
+        if (isOfflineNow) {
+          setState(() {
+            _errorMessage =
+                'You appear to be offline. Please check your internet connection to ${_isSignUp ? 'create an account' : 'sign in'}.';
+            _isLoading = false;
+          });
+          return;
+        }
         setState(() {
           _errorMessage =
-              'The domain "@$domain" could not be reached. Please check for spelling mistakes.';
+              'Could not reach "@$domain". Please check for spelling mistakes.';
           _isLoading = false;
         });
         return;
@@ -211,14 +255,8 @@ class _AuthDialogState extends State<AuthDialog> {
       }
     } on AuthException catch (e) {
       if (mounted) {
-        String msg = e.message;
-        if (msg.toLowerCase().contains('email not confirmed')) {
-          msg = 'Email not confirmed yet. Please click the confirmation link sent to $email before signing in.';
-        } else if (_isSignUp && !msg.toLowerCase().startsWith('account failed to create')) {
-          msg = 'Account failed to create: $msg';
-        } else if (!_isSignUp && !msg.toLowerCase().startsWith('sign in failed')) {
-          msg = 'Sign in failed: $msg';
-        }
+        final desc = ErrorHelper.describe(e, action: _isSignUp ? 'create an account' : 'sign in');
+        final msg = _isSignUp ? 'Account failed to create: $desc' : 'Sign in failed: $desc';
         setState(() {
           _errorMessage = msg;
           _isLoading = false;
@@ -240,10 +278,8 @@ class _AuthDialogState extends State<AuthDialog> {
       }
     } catch (e) {
       if (mounted) {
-        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
-        final msg = _isSignUp
-            ? 'Account failed to create: $cleanError'
-            : 'Sign in failed: $cleanError';
+        final desc = ErrorHelper.describe(e, action: _isSignUp ? 'create an account' : 'sign in');
+        final msg = _isSignUp ? 'Account failed to create: $desc' : 'Sign in failed: $desc';
         setState(() {
           _errorMessage = msg;
           _isLoading = false;
@@ -294,10 +330,28 @@ class _AuthDialogState extends State<AuthDialog> {
     // DNS pre-flight domain check (skips web & automated test environments)
     final domain = email.split('@').last.toLowerCase().trim();
     if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      final isOffline = await ErrorHelper.isOffline();
+      if (isOffline) {
+        setState(() {
+          _errorMessage =
+              'You appear to be offline. Please connect to the internet to reset your password.';
+          _isLoading = false;
+        });
+        return;
+      }
       try {
         final lookup = await InternetAddress.lookup(domain)
             .timeout(const Duration(seconds: 2));
         if (lookup.isEmpty) {
+          final isOfflineNow = await ErrorHelper.isOffline();
+          if (isOfflineNow) {
+            setState(() {
+              _errorMessage =
+                  'You appear to be offline. Please connect to the internet to reset your password.';
+              _isLoading = false;
+            });
+            return;
+          }
           setState(() {
             _errorMessage =
                 'The domain "@$domain" does not exist. Please check your spelling.';
@@ -306,19 +360,23 @@ class _AuthDialogState extends State<AuthDialog> {
           return;
         }
       } catch (_) {
+        final isOfflineNow = await ErrorHelper.isOffline();
+        if (isOfflineNow) {
+          setState(() {
+            _errorMessage =
+                'You appear to be offline. Please connect to the internet to reset your password.';
+            _isLoading = false;
+          });
+          return;
+        }
         setState(() {
           _errorMessage =
-              'The domain "@$domain" could not be reached. Please check for spelling mistakes.';
+              'Could not reach "@$domain". Please check for spelling mistakes.';
           _isLoading = false;
         });
         return;
       }
     }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
 
     try {
       await _supabase.resetPasswordForEmail(email);
@@ -330,7 +388,7 @@ class _AuthDialogState extends State<AuthDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Could not send reset email: $e';
+          _errorMessage = ErrorHelper.describe(e, action: 'send password reset email');
         });
       }
     } finally {
@@ -378,9 +436,8 @@ class _AuthDialogState extends State<AuthDialog> {
       );
     } catch (e) {
       if (mounted) {
-        final cleanError = e.toString().replaceAll('Exception: ', '').trim();
         setState(() {
-          _errorMessage = 'Verification failed: $cleanError';
+          _errorMessage = 'Verification failed: ${ErrorHelper.describe(e, action: 'verify code')}';
         });
       }
     } finally {
@@ -650,7 +707,7 @@ class _AuthDialogState extends State<AuthDialog> {
                     } catch (e) {
                       if (mounted) {
                         setState(() {
-                          _errorMessage = 'Could not resend email: $e';
+                          _errorMessage = 'Could not resend email: ${ErrorHelper.describe(e, action: 'resend confirmation email')}';
                         });
                       }
                     } finally {
@@ -750,6 +807,41 @@ class _AuthDialogState extends State<AuthDialog> {
               ),
 
               const SizedBox(height: 16),
+
+              if (_isOffline) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF2E2415) : const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isDark ? const Color(0xFF78350F) : const Color(0xFFFCD34D),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        size: 15,
+                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'You are currently offline. Cloud sign-in requires an active internet connection.',
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
 
               // Segmented toggle: Sign In | Create Account
               Container(
