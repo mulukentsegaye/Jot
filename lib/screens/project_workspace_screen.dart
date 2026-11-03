@@ -42,6 +42,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   // Pending deletion timers for Undo functionality (4-second window)
   final Map<String, Timer> _pendingDeletionTimers = {};
   final Map<String, TaskItem> _deletedTaskCache = {};
+  Timer? _undoSnackbarDismissTimer;
 
   bool _isSubmittingTask = false;
 
@@ -83,6 +84,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     _quickAddController.dispose();
     _quickAddFocusNode.dispose();
     _tabController.dispose();
+    _undoSnackbarDismissTimer?.cancel();
     // Finalize any active deletion timers immediately on exit
     for (final timer in _pendingDeletionTimers.values) {
       timer.cancel();
@@ -247,8 +249,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         : task.content;
 
     // Show floating SnackBar with UNDO action for 4 seconds
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    _undoSnackbarDismissTimer?.cancel();
+
+    messenger.showSnackBar(
       SnackBar(
         content: Text(
           'Deleted "$taskSnippet"',
@@ -256,6 +261,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        showCloseIcon: true,
+        closeIconColor: Colors.white60,
         action: SnackBarAction(
           label: 'UNDO',
           textColor: Colors.white,
@@ -271,6 +278,15 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
       ),
     );
 
+    // Explicit dismiss timer ensures SnackBar always auto-dismisses after 4 seconds
+    // even on platforms or assistive setups (Windows, TalkBack) where SnackBarAction
+    // causes Flutter to persist snackbars indefinitely.
+    _undoSnackbarDismissTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) {
+        messenger.hideCurrentSnackBar();
+      }
+    });
+
     // Schedule actual persistent database delete after 4-second undo grace period
     _pendingDeletionTimers[task.id] = Timer(const Duration(seconds: 4), () {
       _finalizeTaskDeletion(task.id);
@@ -278,7 +294,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   void _undoDeleteTask(String taskId) {
-    // Cancel the timer so the task is not deleted from DB
+    // Cancel timers and dismiss the undo snackbar immediately
+    _undoSnackbarDismissTimer?.cancel();
     _pendingDeletionTimers.remove(taskId)?.cancel();
     final restoredTask = _deletedTaskCache.remove(taskId);
 
@@ -290,8 +307,9 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         }
       });
 
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             'Task restored',
@@ -463,7 +481,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  '${ideaTasks.length + workingTasks.length} active',
+                                  '${allTasks.where((t) => t.status.isActive).length} active',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 11,
                                     color: isDark ? Colors.white70 : Colors.black87,

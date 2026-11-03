@@ -117,6 +117,7 @@ enum PendingOpType {
   deleteProject,
   createTask,
   updateTaskStatus,
+  updateTaskContent,
   deleteTask,
 }
 

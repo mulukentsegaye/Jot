@@ -273,7 +273,7 @@ class SupabaseService {
         id: 'p-default',
         name: 'Quick Ideas',
         createdAt: DateTime.now().subtract(const Duration(minutes: 5)),
-        activeTaskCount: 2,
+        activeTaskCount: 3,
       );
       _localProjects.add(defaultProject);
 
@@ -550,6 +550,11 @@ class SupabaseService {
               'status': op.payload['status'],
             }).eq('id', op.payload['id']);
             break;
+          case PendingOpType.updateTaskContent:
+            await client.from('tasks').update({
+              'content': op.payload['content'],
+            }).eq('id', op.payload['id']);
+            break;
           case PendingOpType.deleteTask:
             await client.from('tasks').delete().eq('id', op.payload['id']);
             break;
@@ -623,13 +628,30 @@ class SupabaseService {
             timestamp: DateTime(0),
           ),
         );
+        // Apply content override if pending
+        final contentOp = _pendingOps.lastWhere(
+          (op) =>
+              op.id == t.id && op.type == PendingOpType.updateTaskContent,
+          orElse: () => PendingOp(
+            id: '',
+            type: PendingOpType.updateTaskContent,
+            payload: {},
+            timestamp: DateTime(0),
+          ),
+        );
+
+        var merged = t;
         if (statusOp.id.isNotEmpty && statusOp.payload.containsKey('status')) {
-          taskMap[t.id] = t.copyWith(
+          merged = merged.copyWith(
             status: TaskStatus.fromString(statusOp.payload['status']),
           );
-        } else {
-          taskMap[t.id] = t;
         }
+        if (contentOp.id.isNotEmpty && contentOp.payload.containsKey('content')) {
+          merged = merged.copyWith(
+            content: contentOp.payload['content'],
+          );
+        }
+        taskMap[t.id] = merged;
       }
     }
     for (final t in _localTasks) {
@@ -837,6 +859,42 @@ class SupabaseService {
     }
   }
 
+  Future<void> updateTaskContent({
+    required String taskId,
+    required String newContent,
+  }) async {
+    final trimmed = newContent.trim();
+    if (trimmed.isEmpty) return;
+
+    final index = _localTasks.indexWhere((t) => t.id == taskId);
+    if (index != -1) {
+      final task = _localTasks[index];
+      _localTasks[index] = task.copyWith(content: trimmed);
+      await _persistLocalTasks();
+      _emitLocalUpdates();
+    }
+
+    if (isLiveSupabase) {
+      final createOpIndex = _pendingOps.indexWhere(
+        (op) => op.id == taskId && op.type == PendingOpType.createTask,
+      );
+      if (createOpIndex != -1) {
+        _pendingOps[createOpIndex].payload['content'] = trimmed;
+        await _persistPendingOps();
+      } else {
+        _addPendingOp(
+          PendingOp(
+            id: taskId,
+            type: PendingOpType.updateTaskContent,
+            payload: {'id': taskId, 'content': trimmed},
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
+      unawaited(_flushPendingOps());
+    }
+  }
+
   Future<void> deleteTask(String taskId) async {
     final index = _localTasks.indexWhere((t) => t.id == taskId);
     if (index != -1) {
@@ -940,6 +998,11 @@ class SupabaseService {
       password: password,
     );
     currentUserNotifier.value = response.user;
+    // Clear local guest scratchpad before pulling user's cloud data
+    _localProjects.clear();
+    _localTasks.clear();
+    _pendingOps.clear();
+    _emitLocalUpdates();
     // Trigger sync for authenticated user
     unawaited(sync());
     return response;
@@ -996,6 +1059,10 @@ class SupabaseService {
 
     if (response.session != null) {
       currentUserNotifier.value = response.user;
+      _localProjects.clear();
+      _localTasks.clear();
+      _pendingOps.clear();
+      _emitLocalUpdates();
       unawaited(sync());
     }
 
@@ -1052,6 +1119,29 @@ class SupabaseService {
   Future<void> signOut() async {
     _mockUser = null;
     currentUserNotifier.value = null;
+
+    // Clear local data so previous account data is never exposed to guest/next user
+    _localProjects.clear();
+    _localTasks.clear();
+    _pendingOps.clear();
+    _lastSyncedAt = null;
+
+    await _persistLocalProjects();
+    await _persistLocalTasks();
+    await _persistPendingOps();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefLastSyncedTimeKey);
+    } catch (_) {}
+    _emitLocalUpdates();
+
+    _setSyncStatus(
+      const SyncStatusInfo(
+        state: SyncState.localOnly,
+        label: 'Local Mode',
+        message: 'Signed out. Operating in local scratchpad mode.',
+      ),
+    );
 
     if (isLiveSupabase) {
       try {
@@ -1131,6 +1221,10 @@ class SupabaseService {
 
     if (response.session != null) {
       currentUserNotifier.value = response.user;
+      _localProjects.clear();
+      _localTasks.clear();
+      _pendingOps.clear();
+      _emitLocalUpdates();
       unawaited(sync());
     }
 
