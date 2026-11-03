@@ -134,10 +134,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify tabs rendered with modern labels and counts
-    expect(find.text('Idea'), findsWidgets);
+    // Verify default tabs rendered: strictly Todo, In Progress, and Done
+    expect(find.text('Todo'), findsWidgets);
     expect(find.text('In Progress'), findsWidgets);
     expect(find.text('Done'), findsWidgets);
+    expect(find.text('Idea'), findsNothing);
+    expect(find.text('Overview'), findsNothing);
 
     // Tap on 'Todo' tab
     await tester.tap(find.text('Todo').first);
@@ -269,8 +271,8 @@ void main() {
     await SupabaseService.instance.createTask(
       id: 'task-to-undo-1',
       projectId: testProject.id,
-      content: 'Important idea not to lose',
-      status: TaskStatus.idea,
+      content: 'Important task not to lose',
+      status: TaskStatus.todo,
     );
 
     await tester.pumpWidget(
@@ -280,7 +282,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Important idea not to lose'), findsOneWidget);
+    expect(find.text('Important task not to lose'), findsOneWidget);
 
     // Tap Delete button
     await tester.tap(find.byTooltip('Delete'));
@@ -288,7 +290,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 750)); // Allow entrance animation to finish
 
     // Task is immediately hidden optimistically and UNDO SnackBar appears
-    expect(find.text('Important idea not to lose'), findsNothing);
+    expect(find.text('Important task not to lose'), findsNothing);
     expect(find.text('UNDO'), findsOneWidget);
 
     // Tap UNDO
@@ -297,7 +299,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 750));
 
     // Task is restored!
-    expect(find.text('Important idea not to lose'), findsOneWidget);
+    expect(find.text('Important task not to lose'), findsOneWidget);
     expect(find.text('Task restored'), findsOneWidget);
   });
 

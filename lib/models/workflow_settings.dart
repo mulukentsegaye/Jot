@@ -8,8 +8,8 @@ class WorkflowSettings {
   final bool enableTesting;
 
   const WorkflowSettings({
-    this.enableOverview = true,
-    this.enableIdea = true,
+    this.enableOverview = false,
+    this.enableIdea = false,
     this.enableTesting = false,
   });
 
@@ -34,8 +34,8 @@ class WorkflowSettings {
   factory WorkflowSettings.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const WorkflowSettings();
     return WorkflowSettings(
-      enableOverview: json['enable_overview'] as bool? ?? true,
-      enableIdea: json['enable_idea'] as bool? ?? true,
+      enableOverview: json['enable_overview'] as bool? ?? false,
+      enableIdea: json['enable_idea'] as bool? ?? false,
       enableTesting: json['enable_testing'] as bool? ?? false,
     );
   }

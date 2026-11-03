@@ -183,16 +183,16 @@ void main() {
   group('WorkflowSettings Model Tests', () {
     test('WorkflowSettings default values and copyWith', () {
       const defaultSettings = WorkflowSettings();
-      expect(defaultSettings.enableOverview, isTrue);
-      expect(defaultSettings.enableIdea, isTrue);
+      expect(defaultSettings.enableOverview, isFalse);
+      expect(defaultSettings.enableIdea, isFalse);
       expect(defaultSettings.enableTesting, isFalse);
 
       final updated = defaultSettings.copyWith(
-        enableOverview: false,
+        enableOverview: true,
         enableTesting: true,
       );
-      expect(updated.enableOverview, isFalse);
-      expect(updated.enableIdea, isTrue);
+      expect(updated.enableOverview, isTrue);
+      expect(updated.enableIdea, isFalse);
       expect(updated.enableTesting, isTrue);
     });
 
