@@ -253,7 +253,7 @@ void main() {
       expect(synced.message, contains('cloud'));
 
       final syncing = SyncStatusInfo.syncing();
-      expect(syncing.label, 'Syncing...');
+      expect(syncing.label, 'Syncing');
       expect(syncing.shortLabel, 'Syncing');
       expect(syncing.message, contains('changes'));
 

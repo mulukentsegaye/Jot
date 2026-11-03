@@ -187,6 +187,9 @@ class SupabaseService {
     await _authSubscription?.cancel();
     _authSubscription = null;
 
+    // Sort local projects (bookmarked first, then modified first)
+    _sortProjects();
+
     // Emit local state
     _emitLocalUpdates();
 
@@ -250,7 +253,7 @@ class SupabaseService {
         _setSyncStatus(
           SyncStatusInfo(
             state: SyncState.syncing,
-            label: 'Syncing...',
+            label: 'Syncing',
             message: 'Synchronizing with cloud...',
             pendingCount: _pendingOps.length,
             lastSyncedAt: _lastSyncedAt,
@@ -417,7 +420,7 @@ class SupabaseService {
     _setSyncStatus(
       SyncStatusInfo(
         state: SyncState.syncing,
-        label: 'Syncing...',
+        label: 'Syncing',
         message: isManual
             ? 'Synchronizing scratchpad with cloud...'
             : 'Background sync in progress...',
@@ -506,7 +509,7 @@ class SupabaseService {
         _setSyncStatus(
           SyncStatusInfo(
             state: SyncState.syncing,
-            label: 'Syncing...',
+            label: 'Syncing',
             message: _pendingOps.isNotEmpty
                 ? 'Syncing on slow network... ${_pendingOps.length} change(s) pending'
                 : 'Syncing on slow network... retrying automatically',
@@ -553,9 +556,10 @@ class SupabaseService {
             await client.from('projects').insert(payload);
             break;
           case PendingOpType.updateProject:
+            final updateFields = Map<String, dynamic>.from(op.payload)..remove('id');
             await client
                 .from('projects')
-                .update({'name': op.payload['name']})
+                .update(updateFields)
                 .eq('id', op.payload['id'])
                 .eq('user_id', currentUser!.id);
             break;
@@ -634,20 +638,25 @@ class SupabaseService {
     final Map<String, Project> projectMap = {};
     for (final p in remoteProjects) {
       if (!pendingDeleteProjectIds.contains(p.id)) {
-        final updateOp = _pendingOps.lastWhere(
+        var merged = p;
+        final updateOps = _pendingOps.where(
           (op) => op.id == p.id && op.type == PendingOpType.updateProject,
-          orElse: () => PendingOp(
-            id: '',
-            type: PendingOpType.updateProject,
-            payload: {},
-            timestamp: DateTime(0),
-          ),
         );
-        if (updateOp.id.isNotEmpty && updateOp.payload.containsKey('name')) {
-          projectMap[p.id] = p.copyWith(name: updateOp.payload['name']);
-        } else {
-          projectMap[p.id] = p;
+        for (final updateOp in updateOps) {
+          if (updateOp.payload.containsKey('name')) {
+            merged = merged.copyWith(name: updateOp.payload['name'] as String);
+          }
+          if (updateOp.payload.containsKey('is_bookmarked')) {
+            merged = merged.copyWith(
+              isBookmarked: updateOp.payload['is_bookmarked'] as bool,
+            );
+          }
+          if (updateOp.payload.containsKey('updated_at')) {
+            final dt = DateTime.tryParse(updateOp.payload['updated_at'] as String);
+            if (dt != null) merged = merged.copyWith(updatedAt: dt);
+          }
         }
+        projectMap[p.id] = merged;
       }
     }
     for (final p in _localProjects) {
@@ -658,7 +667,6 @@ class SupabaseService {
     }
     _localProjects.clear();
     _localProjects.addAll(projectMap.values);
-    _localProjects.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     // 2. Merge Tasks
     final Map<String, TaskItem> taskMap = {};
@@ -720,6 +728,7 @@ class SupabaseService {
       _localProjects[i] =
           _localProjects[i].copyWith(activeTaskCount: activeCount);
     }
+    _sortProjects();
   }
 
   // ---------------------------------------------------------------------------
@@ -738,14 +747,18 @@ class SupabaseService {
     }
 
     final projectId = generateUuid();
+    final now = DateTime.now();
     final newProject = Project(
       id: projectId,
       name: trimmed,
-      createdAt: DateTime.now(),
+      createdAt: now,
+      updatedAt: now,
+      isBookmarked: false,
       activeTaskCount: 0,
     );
 
-    _localProjects.insert(0, newProject);
+    _localProjects.add(newProject);
+    _sortProjects();
     await _persistLocalProjects();
     _emitLocalUpdates();
 
@@ -753,6 +766,9 @@ class SupabaseService {
       final payload = <String, dynamic>{
         'id': projectId,
         'name': trimmed,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+        'is_bookmarked': false,
         'user_id': currentUser!.id,
       };
       _addPendingOp(
@@ -760,7 +776,7 @@ class SupabaseService {
           id: projectId,
           type: PendingOpType.createProject,
           payload: payload,
-          timestamp: DateTime.now(),
+          timestamp: now,
         ),
       );
       unawaited(_flushPendingOps());
@@ -772,7 +788,10 @@ class SupabaseService {
   Future<void> updateProject({
     required String projectId,
     required String newName,
-  }) async {
+  }) =>
+      renameProject(projectId, newName);
+
+  Future<void> renameProject(String projectId, String newName) async {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError('Project name cannot be empty');
@@ -780,12 +799,17 @@ class SupabaseService {
 
     final index = _localProjects.indexWhere((p) => p.id == projectId);
     if (index != -1) {
-      _localProjects[index] = _localProjects[index].copyWith(name: trimmed);
+      final now = DateTime.now();
+      _localProjects[index] = _localProjects[index].copyWith(
+        name: trimmed,
+        updatedAt: now,
+      );
+      _sortProjects();
       await _persistLocalProjects();
       _emitLocalUpdates();
     }
 
-    if (isLiveSupabase) {
+    if (isLiveSupabase && currentUser != null) {
       final createOpIndex = _pendingOps.indexWhere(
         (op) => op.id == projectId && op.type == PendingOpType.createProject,
       );
@@ -797,11 +821,42 @@ class SupabaseService {
           PendingOp(
             id: projectId,
             type: PendingOpType.updateProject,
-            payload: {'id': projectId, 'name': trimmed},
+            payload: {
+              'id': projectId,
+              'name': trimmed,
+              'updated_at': DateTime.now().toIso8601String(),
+            },
             timestamp: DateTime.now(),
           ),
         );
       }
+      unawaited(_flushPendingOps());
+    }
+  }
+
+  Future<void> toggleProjectBookmark(String projectId) async {
+    final index = _localProjects.indexWhere((p) => p.id == projectId);
+    if (index == -1) return;
+
+    final current = _localProjects[index];
+    final updated = current.copyWith(isBookmarked: !current.isBookmarked);
+    _localProjects[index] = updated;
+    _sortProjects();
+    await _persistLocalProjects();
+    _emitLocalUpdates();
+
+    if (isLiveSupabase && currentUser != null) {
+      _addPendingOp(
+        PendingOp(
+          id: projectId,
+          type: PendingOpType.updateProject,
+          payload: {
+            'id': projectId,
+            'is_bookmarked': updated.isBookmarked,
+          },
+          timestamp: DateTime.now(),
+        ),
+      );
       unawaited(_flushPendingOps());
     }
   }
@@ -880,6 +935,7 @@ class SupabaseService {
       _localTasks.insert(0, newTask);
     }
     _updateLocalProjectCount(projectId);
+    _touchProjectModified(projectId);
     await _persistLocalTasks();
     _emitLocalUpdates();
 
@@ -914,6 +970,7 @@ class SupabaseService {
       final task = _localTasks[index];
       _localTasks[index] = task.copyWith(status: newStatus);
       _updateLocalProjectCount(task.projectId);
+      _touchProjectModified(task.projectId);
       await _persistLocalTasks();
       _emitLocalUpdates();
     }
@@ -950,6 +1007,7 @@ class SupabaseService {
     if (index != -1) {
       final task = _localTasks[index];
       _localTasks[index] = task.copyWith(content: trimmed);
+      _touchProjectModified(task.projectId);
       await _persistLocalTasks();
       _emitLocalUpdates();
     }
@@ -981,6 +1039,7 @@ class SupabaseService {
       final projectId = _localTasks[index].projectId;
       _localTasks.removeAt(index);
       _updateLocalProjectCount(projectId);
+      _touchProjectModified(projectId);
       await _persistLocalTasks();
       _emitLocalUpdates();
     }
@@ -1048,6 +1107,44 @@ class SupabaseService {
       _localProjects[pIndex] =
           _localProjects[pIndex].copyWith(activeTaskCount: activeCount);
     }
+  }
+
+  void _touchProjectModified(String projectId) {
+    final pIndex = _localProjects.indexWhere((p) => p.id == projectId);
+    if (pIndex != -1) {
+      final now = DateTime.now();
+      _localProjects[pIndex] = _localProjects[pIndex].copyWith(updatedAt: now);
+      _sortProjects();
+      unawaited(_persistLocalProjects());
+    }
+  }
+
+  void _sortProjects() {
+    _localProjects.sort((a, b) {
+      if (a.isBookmarked != b.isBookmarked) {
+        return a.isBookmarked ? -1 : 1;
+      }
+      final aMod = _getProjectEffectiveModified(a.id, a.updatedAt);
+      final bMod = _getProjectEffectiveModified(b.id, b.updatedAt);
+      final comp = bMod.compareTo(aMod);
+      if (comp != 0) return comp;
+      return b.createdAt.compareTo(a.createdAt);
+    });
+  }
+
+  DateTime _getProjectEffectiveModified(
+    String projectId,
+    DateTime projectUpdatedAt,
+  ) {
+    DateTime latest = projectUpdatedAt;
+    for (final task in _localTasks) {
+      if (task.projectId == projectId) {
+        if (task.createdAt.isAfter(latest)) {
+          latest = task.createdAt;
+        }
+      }
+    }
+    return latest;
   }
 
   // ---------------------------------------------------------------------------

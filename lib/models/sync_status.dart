@@ -39,7 +39,7 @@ class SyncStatusInfo {
 
   factory SyncStatusInfo.syncing({String? message}) => SyncStatusInfo(
         state: SyncState.syncing,
-        label: 'Syncing...',
+        label: 'Syncing',
         message: message ?? 'Syncing changes with Supabase...',
       );
 

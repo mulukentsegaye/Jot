@@ -400,17 +400,17 @@ void main() {
     expect(find.text('Synced'), findsWidgets);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
-    // 2. Syncing state: spinning CircularProgressIndicator and "Syncing..."
+    // 2. Syncing state: clean minimalist indicator dot and "Syncing"
     service.setSyncStatusForTesting(
       const SyncStatusInfo(
         state: SyncState.syncing,
-        label: 'Syncing...',
+        label: 'Syncing',
         message: 'Syncing changes with cloud...',
       ),
     );
     await tester.pump();
-    expect(find.text('Syncing...'), findsWidgets);
-    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    expect(find.text('Syncing'), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
 
     // 3. Offline state: amber dot and "Offline (2)"
     service.setSyncStatusForTesting(
