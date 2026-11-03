@@ -495,7 +495,7 @@ void main() {
     expect(find.text('Projects'), findsOneWidget);
   });
 
-  testWidgets('Deleting project prompts confirmation dialog before executing', (WidgetTester tester) async {
+  testWidgets('Project card three-dot options menu supports renaming and delete confirmation', (WidgetTester tester) async {
     final service = SupabaseService.instance;
     await service.createProject('Project To Be Confirmed');
 
@@ -505,10 +505,19 @@ void main() {
     // Verify project is visible on dashboard
     expect(find.text('Project To Be Confirmed'), findsOneWidget);
 
-    // Tap delete icon
-    final deleteButton = find.byTooltip('Delete project');
-    expect(deleteButton, findsWidgets);
-    await tester.tap(deleteButton.first);
+    // Open project options three-dot menu
+    final optionsButton = find.byTooltip('Project options');
+    expect(optionsButton, findsWidgets);
+    await tester.tap(optionsButton.first);
+    await tester.pumpAndSettle();
+
+    // Verify popup menu options appear (Open, Rename, Delete)
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+
+    // Tap Delete from menu
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
     // Verify confirmation dialog is displayed
@@ -518,17 +527,18 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Delete'), findsOneWidget);
 
     // Tap Cancel -> project is NOT deleted
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Project To Be Confirmed'), findsOneWidget);
 
-    // Tap delete icon again and confirm
-    await tester.tap(find.byTooltip('Delete project').first);
+    // Open options again and delete
+    await tester.tap(find.byTooltip('Project options').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Delete'));
     await tester.pumpAndSettle();
 
     // Verify project was deleted and success alert displayed

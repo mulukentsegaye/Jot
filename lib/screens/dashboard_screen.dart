@@ -85,6 +85,141 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _renameProject(Project project) async {
+    final controller = TextEditingController(text: project.name);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF141416) : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7),
+              width: 1,
+            ),
+          ),
+          title: Text(
+            'Rename Project',
+            style: GoogleFonts.inter(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : Colors.black,
+            ),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            style: GoogleFonts.inter(
+              fontSize: 14,
+              color: isDark ? Colors.white : Colors.black,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Project name...',
+              hintStyle: GoogleFonts.inter(
+                color: isDark ? Colors.white38 : Colors.black38,
+              ),
+              filled: true,
+              fillColor: isDark
+                  ? const Color(0xFF09090B)
+                  : const Color(0xFFF4F4F5),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(
+                  color: isDark ? const Color(0xFF3F3F46) : const Color(0xFFD4D4D8),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(
+                  color: isDark ? Colors.white : Colors.black,
+                  width: 1.5,
+                ),
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
+            onSubmitted: (val) {
+              final trimmed = val.trim();
+              if (trimmed.isNotEmpty) {
+                Navigator.of(ctx).pop(trimmed);
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: Text(
+                'Cancel',
+                style: GoogleFonts.inter(
+                  color: isDark ? Colors.white70 : Colors.black87,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isDark ? Colors.white : Colors.black,
+                foregroundColor: isDark ? Colors.black : Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.isNotEmpty) {
+                  Navigator.of(ctx).pop(text);
+                }
+              },
+              child: Text(
+                'Save',
+                style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (updated != null && updated.isNotEmpty && updated != project.name && mounted) {
+      try {
+        await _supabase.updateProject(projectId: project.id, newName: updated);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Project renamed to "$updated"',
+                style: GoogleFonts.inter(),
+              ),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          final desc = ErrorHelper.describe(e, action: 'rename project');
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Failed to rename project: $desc',
+                style: GoogleFonts.inter(color: Colors.white),
+              ),
+              backgroundColor: const Color(0xFF18181B),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   Future<void> _confirmDeleteProject(Project project) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -600,18 +735,115 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
-                    // Project delete icon (with confirmation dialog)
-                    IconButton(
+                    // Three-dot options menu (Open, Rename, Delete)
+                    PopupMenuButton<String>(
+                      tooltip: 'Project options',
                       icon: Icon(
-                        AppIcons.trash,
-                        size: 15,
-                        color: isDark ? Colors.white38 : Colors.black38,
+                        AppIcons.moreVert,
+                        size: 18,
+                        color: isDark ? Colors.white54 : Colors.black54,
                       ),
-                      splashRadius: 16,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      tooltip: 'Delete project',
-                      onPressed: () => _confirmDeleteProject(project),
+                      splashRadius: 16,
+                      color: isDark ? const Color(0xFF18181B) : Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(
+                          color: isDark
+                              ? const Color(0xFF27272A)
+                              : const Color(0xFFE4E4E7),
+                          width: 1,
+                        ),
+                      ),
+                      onSelected: (value) {
+                        switch (value) {
+                          case 'open':
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ProjectWorkspaceScreen(
+                                  project: project,
+                                ),
+                              ),
+                            );
+                            break;
+                          case 'rename':
+                            _renameProject(project);
+                            break;
+                          case 'delete':
+                            _confirmDeleteProject(project);
+                            break;
+                        }
+                      },
+                      itemBuilder: (ctx) => [
+                        PopupMenuItem<String>(
+                          value: 'open',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              Icon(
+                                AppIcons.folder,
+                                size: 15,
+                                color: isDark ? Colors.white70 : Colors.black87,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Open',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'rename',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              Icon(
+                                AppIcons.edit,
+                                size: 15,
+                                color: isDark ? Colors.white70 : Colors.black87,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Rename',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuDivider(height: 1),
+                        PopupMenuItem<String>(
+                          value: 'delete',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              const Icon(
+                                AppIcons.trash,
+                                size: 15,
+                                color: Color(0xFFEF4444),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Delete',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: const Color(0xFFEF4444),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

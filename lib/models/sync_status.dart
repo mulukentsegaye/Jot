@@ -114,6 +114,7 @@ class SyncStatusInfo {
 /// Types of pending mutations that can be queued while offline.
 enum PendingOpType {
   createProject,
+  updateProject,
   deleteProject,
   createTask,
   updateTaskStatus,
