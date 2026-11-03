@@ -134,21 +134,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify default tabs rendered: Idea, Working, Done, Tested
-    expect(find.text('Idea'), findsWidgets);
-    expect(find.text('Working'), findsWidgets);
+    // Verify default tabs rendered: Todo, In Progress, Testing, Done
+    expect(find.text('Todo'), findsWidgets);
+    expect(find.text('In Progress'), findsWidgets);
+    expect(find.text('Testing'), findsWidgets);
     expect(find.text('Done'), findsWidgets);
-    expect(find.text('Tested'), findsWidgets);
-    expect(find.text('Todo'), findsNothing);
-    expect(find.text('In Progress'), findsNothing);
+    expect(find.text('Idea'), findsNothing);
     expect(find.text('Overview'), findsNothing);
 
-    // Tap on 'Idea' tab
-    await tester.tap(find.text('Idea').first);
+    // Tap on 'Todo' tab
+    await tester.tap(find.text('Todo').first);
     await tester.pumpAndSettle();
 
     // Verify empty state is displayed
-    expect(find.text('Quick-capture ideas with the input bar above'), findsOneWidget);
+    expect(find.text('Quick-capture tasks with the input bar above'), findsOneWidget);
   });
 
   testWidgets('TaskTile has no conflicting swipe gestures and completed status only has delete button', (WidgetTester tester) async {
@@ -231,7 +230,7 @@ void main() {
     );
 
     // Verify all 3 action buttons exist
-    final advanceButton = find.byTooltip('Advance to Working On');
+    final advanceButton = find.byTooltip('Advance to In Progress');
     final finishButton = find.byTooltip('Mark Done');
     final deleteButton = find.byTooltip('Delete');
 

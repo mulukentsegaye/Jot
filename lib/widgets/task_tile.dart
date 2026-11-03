@@ -21,7 +21,7 @@ class TaskTile extends StatelessWidget {
     switch (status) {
       case TaskStatus.tested:
         return Tooltip(
-          message: 'Tested (Completed)',
+          message: 'Done (Completed)',
           child: Container(
             width: 18,
             height: 18,
@@ -47,16 +47,31 @@ class TaskTile extends StatelessWidget {
         );
       case TaskStatus.done:
         return Tooltip(
-          message: 'Done',
-          child: Icon(
-            AppIcons.checkCircle,
-            size: 18,
-            color: isDark ? Colors.white : Colors.black,
+          message: 'Testing',
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isDark
+                  ? const Color(0xFF1E293B)
+                  : const Color(0xFFF0F9FF),
+              border: Border.all(
+                color: const Color(0xFF38BDF8).withValues(alpha: 0.6),
+                width: 1,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.verified_outlined,
+              size: 12,
+              color: Color(0xFF38BDF8),
+            ),
           ),
         );
       case TaskStatus.workingOn:
         return Tooltip(
-          message: 'Working On',
+          message: 'In Progress',
           child: Icon(
             Icons.radio_button_checked,
             size: 18,
@@ -65,7 +80,7 @@ class TaskTile extends StatelessWidget {
         );
       case TaskStatus.idea:
         return Tooltip(
-          message: 'Idea',
+          message: 'Todo',
           child: Icon(
             Icons.radio_button_unchecked,
             size: 18,
@@ -178,9 +193,7 @@ class TaskTile extends StatelessWidget {
                         size: 16,
                         color: isDark ? Colors.white70 : Colors.black87,
                       ),
-                      tooltip: task.status == TaskStatus.done
-                          ? 'Advance to Tested'
-                          : 'Mark Done',
+                      tooltip: 'Mark Done',
                       onPressed: () => onFinish(task),
                       isDark: isDark,
                     ),

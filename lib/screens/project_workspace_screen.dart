@@ -198,10 +198,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   void _finishTask(TaskItem task) {
-    // Instant jump: if idea or working_on -> jump directly to done; if done -> tested
-    final targetStatus = (task.status == TaskStatus.done)
-        ? TaskStatus.tested
-        : TaskStatus.done;
+    // Instant jump: marks task directly as Done (terminal stage)
+    const targetStatus = TaskStatus.tested;
 
     setState(() {
       _pendingStatusOverrides[task.id] = targetStatus;
@@ -670,7 +668,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
           children: [
             Expanded(
               child: _buildColumnSection(
-                title: 'Idea',
+                title: 'Todo',
                 tasks: ideaTasks,
                 status: TaskStatus.idea,
                 isDark: isDark,
@@ -680,7 +678,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
             VerticalDivider(width: 1, thickness: 1, color: borderColor),
             Expanded(
               child: _buildColumnSection(
-                title: 'Working On',
+                title: 'In Progress',
                 tasks: workingTasks,
                 status: TaskStatus.workingOn,
                 isDark: isDark,
@@ -690,7 +688,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
             VerticalDivider(width: 1, thickness: 1, color: borderColor),
             Expanded(
               child: _buildColumnSection(
-                title: 'Done',
+                title: 'Testing',
                 tasks: doneTasks,
                 status: TaskStatus.done,
                 isDark: isDark,
@@ -700,7 +698,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
             VerticalDivider(width: 1, thickness: 1, color: borderColor),
             Expanded(
               child: _buildColumnSection(
-                title: 'Tested',
+                title: 'Done',
                 tasks: testedTasks,
                 status: TaskStatus.tested,
                 isDark: isDark,
@@ -853,30 +851,30 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
             tabs: [
               _buildTabItem(
                 index: 0,
-                label: 'Idea',
+                label: 'Todo',
                 count: ideaTasks.length,
                 dotColor: const Color(0xFF818CF8), // Indigo
                 isDark: isDark,
               ),
               _buildTabItem(
                 index: 1,
-                label: 'Working',
+                label: 'In Progress',
                 count: workingTasks.length,
                 dotColor: const Color(0xFFF59E0B), // Amber
                 isDark: isDark,
               ),
               _buildTabItem(
                 index: 2,
-                label: 'Done',
+                label: 'Testing',
                 count: doneTasks.length,
-                dotColor: const Color(0xFF10B981), // Emerald
+                dotColor: const Color(0xFF38BDF8), // Sky
                 isDark: isDark,
               ),
               _buildTabItem(
                 index: 3,
-                label: 'Tested',
+                label: 'Done',
                 count: testedTasks.length,
-                dotColor: const Color(0xFF38BDF8), // Sky
+                dotColor: const Color(0xFF10B981), // Emerald
                 isDark: isDark,
               ),
             ],
@@ -886,16 +884,16 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
           child: TabBarView(
             controller: _tabController,
             children: [
-              _buildTaskList(tasks: ideaTasks, title: 'Idea', isDark: isDark),
+              _buildTaskList(tasks: ideaTasks, title: 'Todo', isDark: isDark),
               _buildTaskList(
                 tasks: workingTasks,
-                title: 'Working',
+                title: 'In Progress',
                 isDark: isDark,
               ),
-              _buildTaskList(tasks: doneTasks, title: 'Done', isDark: isDark),
+              _buildTaskList(tasks: doneTasks, title: 'Testing', isDark: isDark),
               _buildTaskList(
                 tasks: testedTasks,
-                title: 'Tested',
+                title: 'Done',
                 isDark: isDark,
               ),
             ],
@@ -1079,22 +1077,25 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     String subtitle;
     IconData icon;
     switch (title) {
+      case 'Todo':
       case 'Idea':
-        subtitle = 'Quick-capture ideas with the input bar above';
+        subtitle = 'Quick-capture tasks with the input bar above';
         icon = AppIcons.inbox;
         break;
+      case 'In Progress':
       case 'Working On':
       case 'Working':
-        subtitle = 'Swipe right on an idea or tap to start working';
+        subtitle = 'Swipe right on a todo or tap to start working';
         icon = Icons.bolt_rounded;
         break;
-      case 'Done':
-        subtitle = 'Completed items land here before testing';
-        icon = AppIcons.check;
-        break;
-      case 'Tested':
-        subtitle = 'Verified items ready to be cleared or archived';
+      case 'Testing':
+        subtitle = 'Items in testing before completing';
         icon = Icons.verified_outlined;
+        break;
+      case 'Done':
+      case 'Tested':
+        subtitle = 'Completed items land here';
+        icon = AppIcons.check;
         break;
       default:
         subtitle = 'No $title tasks';

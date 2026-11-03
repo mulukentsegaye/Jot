@@ -125,6 +125,11 @@ void main() {
 
   group('TaskItem Model Tests', () {
     test('TaskStatus transitions accurately', () {
+      expect(TaskStatus.idea.label, 'Todo');
+      expect(TaskStatus.workingOn.label, 'In Progress');
+      expect(TaskStatus.done.label, 'Testing');
+      expect(TaskStatus.tested.label, 'Done');
+
       expect(TaskStatus.idea.next, TaskStatus.workingOn);
       expect(TaskStatus.workingOn.next, TaskStatus.done);
       expect(TaskStatus.done.next, TaskStatus.tested);
@@ -135,8 +140,8 @@ void main() {
       expect(TaskStatus.done.isActive, isTrue);
       expect(TaskStatus.tested.isActive, isFalse);
 
-      expect(TaskStatus.done.isCompleted, isTrue);
       expect(TaskStatus.tested.isCompleted, isTrue);
+      expect(TaskStatus.done.isCompleted, isFalse);
       expect(TaskStatus.idea.isCompleted, isFalse);
       expect(TaskStatus.workingOn.isCompleted, isFalse);
 

@@ -1,8 +1,8 @@
 enum TaskStatus {
-  idea('idea', 'Idea'),
-  workingOn('working_on', 'Working On'),
-  done('done', 'Done'),
-  tested('tested', 'Tested');
+  idea('idea', 'Todo'),
+  workingOn('working_on', 'In Progress'),
+  done('done', 'Testing'),
+  tested('tested', 'Done');
 
   final String value;
   final String label;
@@ -12,12 +12,15 @@ enum TaskStatus {
   static TaskStatus fromString(String? val) {
     switch (val) {
       case 'working_on':
+      case 'in_progress':
         return TaskStatus.workingOn;
       case 'done':
+      case 'testing':
         return TaskStatus.done;
       case 'tested':
         return TaskStatus.tested;
       case 'idea':
+      case 'todo':
       default:
         return TaskStatus.idea;
     }
@@ -37,7 +40,7 @@ enum TaskStatus {
   }
 
   bool get hasNext => this != TaskStatus.tested;
-  bool get isCompleted => this == TaskStatus.done || this == TaskStatus.tested;
+  bool get isCompleted => this == TaskStatus.tested;
   bool get isActive => this != TaskStatus.tested;
 }
 
