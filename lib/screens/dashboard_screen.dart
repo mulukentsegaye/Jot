@@ -315,6 +315,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _toggleBookmark(Project project) async {
+    final nextState = !project.isBookmarked;
+    await _supabase.toggleProjectBookmark(project.id);
+    if (mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            nextState
+                ? 'Bookmarked "${project.name}" (pinned to top)'
+                : 'Removed bookmark for "${project.name}"',
+            style: GoogleFonts.inter(color: Colors.white),
+          ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: const Color(0xFF18181B),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: const BorderSide(color: Color(0xFF3F3F46), width: 1),
+          ),
+        ),
+      );
+    }
+  }
+
+  DateTime _getProjectEffectiveModified(
+    Project project,
+    List<TaskItem> allTasks,
+  ) {
+    DateTime latest = project.updatedAt;
+    for (final task in allTasks) {
+      if (task.projectId == project.id) {
+        if (task.createdAt.isAfter(latest)) {
+          latest = task.createdAt;
+        }
+      }
+    }
+    return latest;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -544,8 +584,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     key: ValueKey('tasks-${_supabase.currentUser?.id ?? 'guest'}'),
                     stream: _tasksStream,
                     builder: (context, taskSnapshot) {
-                      final projects = projectSnapshot.data ?? [];
+                      final rawProjects = projectSnapshot.data ?? [];
                       final allTasks = taskSnapshot.data ?? [];
+
+                      // Sort projects: bookmarked stay on top, then by most recently modified
+                      final projects = List<Project>.from(rawProjects);
+                      projects.sort((a, b) {
+                        if (a.isBookmarked != b.isBookmarked) {
+                          return a.isBookmarked ? -1 : 1;
+                        }
+                        final aMod = _getProjectEffectiveModified(a, allTasks);
+                        final bMod = _getProjectEffectiveModified(b, allTasks);
+                        final comp = bMod.compareTo(aMod);
+                        if (comp != 0) return comp;
+                        return b.createdAt.compareTo(a.createdAt);
+                      });
 
                       // Calculate active count per project in realtime
                       final activeCounts = <String, int>{};
@@ -735,7 +788,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
-                    // Three-dot options menu (Open, Rename, Delete)
+                    // Bookmark quick toggle button
+                    IconButton(
+                      tooltip: project.isBookmarked
+                          ? 'Unpin project'
+                          : 'Bookmark (pin to top)',
+                      icon: Icon(
+                        project.isBookmarked
+                            ? AppIcons.bookmark
+                            : AppIcons.bookmarkOutline,
+                        size: 18,
+                        color: project.isBookmarked
+                            ? const Color(0xFFF59E0B)
+                            : (isDark ? Colors.white38 : Colors.black38),
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      splashRadius: 16,
+                      onPressed: () => _toggleBookmark(project),
+                    ),
+                    const SizedBox(width: 2),
+                    // Three-dot options menu (Open, Bookmark, Rename, Delete)
                     PopupMenuButton<String>(
                       tooltip: 'Project options',
                       icon: Icon(
@@ -767,6 +843,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             );
                             break;
+                          case 'bookmark':
+                            _toggleBookmark(project);
+                            break;
                           case 'rename':
                             _renameProject(project);
                             break;
@@ -789,6 +868,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               const SizedBox(width: 8),
                               Text(
                                 'Open',
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'bookmark',
+                          height: 36,
+                          child: Row(
+                            children: [
+                              Icon(
+                                project.isBookmarked
+                                    ? AppIcons.bookmark
+                                    : AppIcons.bookmarkOutline,
+                                size: 15,
+                                color: project.isBookmarked
+                                    ? const Color(0xFFF59E0B)
+                                    : (isDark ? Colors.white70 : Colors.black87),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                project.isBookmarked
+                                    ? 'Unpin from top'
+                                    : 'Pin to top',
                                 style: GoogleFonts.inter(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
@@ -850,29 +957,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: activeCount > 0
-                            ? (isDark
-                                ? const Color(0xFF27272A)
-                                : const Color(0xFFF4F4F5))
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        activeCount == 1 ? '1 active' : '$activeCount active',
-                        style: GoogleFonts.jetBrainsMono(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: activeCount > 0
-                              ? (isDark ? Colors.white70 : Colors.black87)
-                              : (isDark ? Colors.white38 : Colors.black38),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (project.isBookmarked) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  AppIcons.bookmark,
+                                  size: 10,
+                                  color: Color(0xFFF59E0B),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'PINNED',
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.5,
+                                    color: const Color(0xFFF59E0B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: activeCount > 0
+                                ? (isDark
+                                    ? const Color(0xFF27272A)
+                                    : const Color(0xFFF4F4F5))
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            activeCount == 1 ? '1 active' : '$activeCount active',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: activeCount > 0
+                                  ? (isDark ? Colors.white70 : Colors.black87)
+                                  : (isDark ? Colors.white38 : Colors.black38),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                     Icon(
                       AppIcons.arrowRight,

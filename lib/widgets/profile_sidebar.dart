@@ -1,7 +1,10 @@
+import '../screens/recycle_bin_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/app_icons.dart';
+import '../models/project.dart';
+import '../models/task_item.dart';
 import '../services/supabase_service.dart';
 import '../utils/error_helper.dart';
 import 'auth_dialog.dart';
@@ -288,12 +291,13 @@ class ProfileSidebar extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardBg,
+                      Material(
+                        color: cardBg,
+                        shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: borderColor, width: 1),
+                          side: BorderSide(color: borderColor, width: 1),
                         ),
+                        clipBehavior: Clip.antiAlias,
                         child: Column(
                           children: [
                             // Theme Setting
@@ -381,6 +385,64 @@ class ProfileSidebar extends StatelessWidget {
                               ),
                             ),
                             Divider(color: borderColor, height: 1),
+                            // Recycle Bin
+                            StreamBuilder<List<Project>>(
+                              stream: supabase.streamDeletedProjects(),
+                              builder: (context, projSnap) {
+                                return StreamBuilder<List<TaskItem>>(
+                                  stream: supabase.streamDeletedTasks(),
+                                  builder: (context, taskSnap) {
+                                    final count = (projSnap.data ?? supabase.deletedProjects).length +
+                                        (taskSnap.data ?? supabase.deletedTasks).length;
+                                    return ListTile(
+                                      dense: true,
+                                      leading: const Icon(
+                                        AppIcons.trash,
+                                        size: 18,
+                                      ),
+                                      title: Text(
+                                        'Recycle Bin',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        count > 0 ? '$count item(s) • Kept for 30 days' : '30-day retention',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11,
+                                          color: isDark ? Colors.white60 : Colors.black54,
+                                        ),
+                                      ),
+                                      trailing: count > 0
+                                          ? Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFEF4444).withValues(alpha: 0.15),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                '$count',
+                                                style: GoogleFonts.jetBrainsMono(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: const Color(0xFFEF4444),
+                                                ),
+                                              ),
+                                            )
+                                          : const Icon(Icons.chevron_right_rounded, size: 18),
+                                      onTap: () {
+                                        Navigator.of(context).pop();
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(builder: (_) => const RecycleBinScreen()),
+                                        );
+                                      },
+                                    );
+                                  },
+                                );
+                              },
+                            ),
+                            Divider(color: borderColor, height: 1),
                             // About App
                             ListTile(
                               dense: true,
@@ -407,6 +469,204 @@ class ProfileSidebar extends StatelessWidget {
                             ),
                           ],
                         ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Section: Workflow & Pipeline Settings
+                      Text(
+                        'WORKFLOW & PIPELINE',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: isDark ? Colors.white38 : Colors.black38,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ValueListenableBuilder<WorkflowSettings>(
+                        valueListenable: supabase.workflowSettingsNotifier,
+                        builder: (context, settings, _) {
+                          return Material(
+                            color: cardBg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: borderColor, width: 1),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                // 1. Overview Tab Toggle
+                                ListTile(
+                                  dense: true,
+                                  leading: Icon(
+                                    Icons.dashboard_outlined,
+                                    size: 18,
+                                    color: isDark
+                                        ? const Color(0xFF8B5CF6)
+                                        : const Color(0xFF7C3AED),
+                                  ),
+                                  title: Text(
+                                    'Project Overview',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Dashboard tab with progress & health',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.black54,
+                                    ),
+                                  ),
+                                  trailing: Switch.adaptive(
+                                    value: settings.enableOverview,
+                                    activeTrackColor: const Color(0xFF27272A),
+                                    inactiveThumbColor: Colors.black,
+                                    inactiveTrackColor: const Color(0xFFE4E4E7),
+                                    onChanged: (val) {
+                                      supabase.updateWorkflowSettings(
+                                        settings.copyWith(enableOverview: val),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                Divider(color: borderColor, height: 1),
+
+                                // 2. Idea Phase Toggle
+                                ListTile(
+                                  dense: true,
+                                  leading: Icon(
+                                    Icons.lightbulb_outline_rounded,
+                                    size: 18,
+                                    color: isDark
+                                        ? const Color(0xFF818CF8)
+                                        : const Color(0xFF4F46E5),
+                                  ),
+                                  title: Text(
+                                    'Idea Phase',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Quick idea capture before Todo',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.black54,
+                                    ),
+                                  ),
+                                  trailing: Switch.adaptive(
+                                    value: settings.enableIdea,
+                                    activeTrackColor: const Color(0xFF27272A),
+                                    inactiveThumbColor: Colors.black,
+                                    inactiveTrackColor: const Color(0xFFE4E4E7),
+                                    onChanged: (val) {
+                                      supabase.updateWorkflowSettings(
+                                        settings.copyWith(enableIdea: val),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                Divider(color: borderColor, height: 1),
+
+                                // 3. Core Stages (Locked)
+                                ListTile(
+                                  dense: true,
+                                  leading: Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 18,
+                                    color: isDark
+                                        ? Colors.white60
+                                        : Colors.black54,
+                                  ),
+                                  title: Text(
+                                    'Core Stages',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Todo → In Progress → Done',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.black54,
+                                    ),
+                                  ),
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: innerBg,
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                          color: borderColor, width: 1),
+                                    ),
+                                    child: Text(
+                                      'LOCKED',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.black45,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Divider(color: borderColor, height: 1),
+
+                                // 4. Testing Phase Toggle
+                                ListTile(
+                                  dense: true,
+                                  leading: Icon(
+                                    Icons.fact_check_outlined,
+                                    size: 18,
+                                    color: isDark
+                                        ? const Color(0xFFEC4899)
+                                        : const Color(0xFFDB2777),
+                                  ),
+                                  title: Text(
+                                    'Testing Phase',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'Verification between In Progress & Done',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      color: isDark
+                                          ? Colors.white60
+                                          : Colors.black54,
+                                    ),
+                                  ),
+                                  trailing: Switch.adaptive(
+                                    value: settings.enableTesting,
+                                    activeTrackColor: const Color(0xFF27272A),
+                                    inactiveThumbColor: Colors.black,
+                                    inactiveTrackColor: const Color(0xFFE4E4E7),
+                                    onChanged: (val) {
+                                      supabase.updateWorkflowSettings(
+                                        settings.copyWith(enableTesting: val),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),

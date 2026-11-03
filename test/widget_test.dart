@@ -135,25 +135,24 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify tabs rendered with modern labels and counts
-    expect(find.text('Idea'), findsOneWidget);
-    expect(find.text('Working'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
-    expect(find.text('Tested'), findsOneWidget);
+    expect(find.text('Idea'), findsWidgets);
+    expect(find.text('In Progress'), findsWidgets);
+    expect(find.text('Done'), findsWidgets);
 
-    // Tap on 'Working' tab
-    await tester.tap(find.text('Working'));
+    // Tap on 'Todo' tab
+    await tester.tap(find.text('Todo').first);
     await tester.pumpAndSettle();
 
     // Verify switching tabs functions seamlessly
-    expect(find.text('No Working tasks'), findsOneWidget);
+    expect(find.text('No Todo tasks'), findsOneWidget);
   });
 
-  testWidgets('TaskTile has no conflicting swipe gestures and tested status only has delete button', (WidgetTester tester) async {
-    final testedTask = TaskItem(
-      id: 't-tested-1',
+  testWidgets('TaskTile has no conflicting swipe gestures and completed status only has delete button', (WidgetTester tester) async {
+    final doneTask = TaskItem(
+      id: 't-done-1',
       projectId: 'p-test',
       content: 'Verified production deployment',
-      status: TaskStatus.tested,
+      status: TaskStatus.done,
       createdAt: DateTime.now(),
     );
 
@@ -161,7 +160,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: TaskTile(
-            task: testedTask,
+            task: doneTask,
             onAdvance: (_) {},
             onFinish: (_) {},
             onDelete: (_) {},
@@ -175,7 +174,6 @@ void main() {
     expect(find.text('Verified production deployment'), findsOneWidget);
 
     // Verify NO advance arrow button or finish button exists
-    expect(find.byTooltip('Advance to Tested'), findsNothing);
     expect(find.byTooltip('Mark Done'), findsNothing);
     expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
 
@@ -228,7 +226,7 @@ void main() {
     );
 
     // Verify all 3 action buttons exist
-    final advanceButton = find.byTooltip('Advance to Working On');
+    final advanceButton = find.byTooltip('Advance to Todo');
     final finishButton = find.byTooltip('Mark Done');
     final deleteButton = find.byTooltip('Delete');
 
@@ -611,5 +609,38 @@ void main() {
 
     // Verify quick add bar renders hint
     expect(find.text('Add a task...'), findsOneWidget);
+  });
+
+  testWidgets('Dashboard displays bookmark button next to three dot options and allows pinning project', (WidgetTester tester) async {
+    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpAndSettle();
+
+    // Create a project
+    final service = SupabaseService.instance;
+    final proj = await service.createProject('Bookmark Test Project');
+    await tester.pumpAndSettle();
+
+    // Verify project is visible on dashboard
+    expect(find.text('Bookmark Test Project'), findsOneWidget);
+
+    // Verify bookmark icon button is next to three-dot options
+    final bookmarkBtn = find.byTooltip('Bookmark (pin to top)');
+    expect(bookmarkBtn, findsOneWidget);
+
+    // Tap bookmark button
+    await tester.tap(bookmarkBtn);
+    await tester.pumpAndSettle();
+
+    // Verify PINNED badge appears on the card
+    expect(find.text('PINNED'), findsOneWidget);
+    expect(find.byTooltip('Unpin project'), findsOneWidget);
+
+    // Tap to unpin
+    await tester.tap(find.byTooltip('Unpin project'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PINNED'), findsNothing);
+    await service.deleteProject(proj.id);
+    await tester.pumpAndSettle();
   });
 }

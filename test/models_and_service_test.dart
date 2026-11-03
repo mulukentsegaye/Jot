@@ -78,54 +78,84 @@ void main() {
         id: 'p-1',
         name: 'Backend API',
         createdAt: now,
+        updatedAt: now,
+        isBookmarked: true,
         activeTaskCount: 3,
       );
 
       final json = project.toJson();
       expect(json['id'], 'p-1');
       expect(json['name'], 'Backend API');
+      expect(json['is_bookmarked'], isTrue);
+      expect(json['updated_at'], now.toIso8601String());
 
       final deserialized = Project.fromJson(json, activeTaskCount: 3);
       expect(deserialized.id, project.id);
       expect(deserialized.name, project.name);
+      expect(deserialized.isBookmarked, isTrue);
+      expect(deserialized.updatedAt, now);
       expect(deserialized.activeTaskCount, 3);
     });
 
-    test('Project copyWith updates specific fields', () {
+    test('Project copyWith updates specific fields including isBookmarked and updatedAt', () {
+      final now = DateTime.now();
       final project = Project(
         id: 'p-1',
         name: 'Initial Name',
-        createdAt: DateTime.now(),
+        createdAt: now,
+        updatedAt: now,
+        isBookmarked: false,
         activeTaskCount: 1,
       );
 
-      final updated = project.copyWith(name: 'Updated Name', activeTaskCount: 5);
+      final later = now.add(const Duration(minutes: 5));
+      final updated = project.copyWith(
+        name: 'Updated Name',
+        activeTaskCount: 5,
+        isBookmarked: true,
+        updatedAt: later,
+      );
       expect(updated.name, 'Updated Name');
       expect(updated.activeTaskCount, 5);
+      expect(updated.isBookmarked, isTrue);
+      expect(updated.updatedAt, later);
       expect(updated.id, 'p-1');
     });
   });
 
   group('TaskItem Model Tests', () {
     test('TaskStatus transitions accurately', () {
-      expect(TaskStatus.idea.next, TaskStatus.workingOn);
+      expect(TaskStatus.idea.next, TaskStatus.todo);
+      expect(TaskStatus.todo.next, TaskStatus.workingOn);
       expect(TaskStatus.workingOn.next, TaskStatus.done);
-      expect(TaskStatus.done.next, TaskStatus.tested);
-      expect(TaskStatus.tested.next, TaskStatus.tested);
+      expect(TaskStatus.done.next, TaskStatus.done);
+
+      // With testing enabled
+      expect(TaskStatus.workingOn.nextWith(hasTesting: true), TaskStatus.tested);
+      expect(TaskStatus.tested.nextWith(hasTesting: true), TaskStatus.done);
+
+      // Previous / fallback transitions
+      expect(TaskStatus.tested.previous(), TaskStatus.workingOn);
+      expect(TaskStatus.workingOn.previous(), TaskStatus.todo);
+      expect(TaskStatus.todo.previous(), TaskStatus.idea);
+      expect(TaskStatus.idea.previous(), TaskStatus.idea);
+      expect(TaskStatus.done.previous(), TaskStatus.tested);
 
       expect(TaskStatus.idea.isActive, isTrue);
+      expect(TaskStatus.todo.isActive, isTrue);
       expect(TaskStatus.workingOn.isActive, isTrue);
-      expect(TaskStatus.done.isActive, isTrue);
-      expect(TaskStatus.tested.isActive, isFalse);
+      expect(TaskStatus.tested.isActive, isTrue);
+      expect(TaskStatus.done.isActive, isFalse);
 
       expect(TaskStatus.done.isCompleted, isTrue);
-      expect(TaskStatus.tested.isCompleted, isTrue);
+      expect(TaskStatus.tested.isCompleted, isFalse);
       expect(TaskStatus.idea.isCompleted, isFalse);
 
       expect(TaskStatus.idea.hasNext, isTrue);
+      expect(TaskStatus.todo.hasNext, isTrue);
       expect(TaskStatus.workingOn.hasNext, isTrue);
-      expect(TaskStatus.done.hasNext, isTrue);
-      expect(TaskStatus.tested.hasNext, isFalse);
+      expect(TaskStatus.tested.hasNext, isTrue);
+      expect(TaskStatus.done.hasNext, isFalse);
     });
 
     test('TaskItem fromJson and toJson serialization', () {
@@ -147,6 +177,38 @@ void main() {
       final deserialized = TaskItem.fromJson(json);
       expect(deserialized.id, task.id);
       expect(deserialized.status, TaskStatus.workingOn);
+    });
+  });
+
+  group('WorkflowSettings Model Tests', () {
+    test('WorkflowSettings default values and copyWith', () {
+      const defaultSettings = WorkflowSettings();
+      expect(defaultSettings.enableOverview, isTrue);
+      expect(defaultSettings.enableIdea, isTrue);
+      expect(defaultSettings.enableTesting, isFalse);
+
+      final updated = defaultSettings.copyWith(
+        enableOverview: false,
+        enableTesting: true,
+      );
+      expect(updated.enableOverview, isFalse);
+      expect(updated.enableIdea, isTrue);
+      expect(updated.enableTesting, isTrue);
+    });
+
+    test('WorkflowSettings serialization and deserialization', () {
+      const settings = WorkflowSettings(
+        enableOverview: false,
+        enableIdea: true,
+        enableTesting: true,
+      );
+      final json = settings.toJson();
+      expect(json['enable_overview'], isFalse);
+      expect(json['enable_idea'], isTrue);
+      expect(json['enable_testing'], isTrue);
+
+      final restored = WorkflowSettings.fromJson(json);
+      expect(restored, equals(settings));
     });
   });
 
@@ -180,6 +242,118 @@ void main() {
 
       // Delete project
       await service.deleteProject(project.id);
+    });
+
+    test('updateWorkflowSettings auto-fallback migration when toggling off Testing or Idea', () async {
+      final project = await service.createProject('Workflow Migration Test');
+
+      // 1. Enable testing first
+      await service.updateWorkflowSettings(const WorkflowSettings(
+        enableOverview: true,
+        enableIdea: true,
+        enableTesting: true,
+      ));
+
+      final taskTesting = await service.createTask(
+        projectId: project.id,
+        content: 'Task in testing phase',
+        status: TaskStatus.tested,
+      );
+
+      final taskIdea = await service.createTask(
+        projectId: project.id,
+        content: 'Task in idea phase',
+        status: TaskStatus.idea,
+      );
+
+      // 2. Disable Testing -> task in tested falls back to workingOn (In Progress)
+      await service.updateWorkflowSettings(const WorkflowSettings(
+        enableOverview: true,
+        enableIdea: true,
+        enableTesting: false,
+      ));
+
+      final tasksAfterTestingOff = await service.streamTasks(project.id).first;
+      final migratedTestingTask =
+          tasksAfterTestingOff.firstWhere((t) => t.id == taskTesting.id);
+      expect(migratedTestingTask.status, TaskStatus.workingOn);
+
+      // 3. Disable Idea -> task in idea falls back / advances to todo
+      await service.updateWorkflowSettings(const WorkflowSettings(
+        enableOverview: true,
+        enableIdea: false,
+        enableTesting: false,
+      ));
+
+      final tasksAfterIdeaOff = await service.streamTasks(project.id).first;
+      final migratedIdeaTask =
+          tasksAfterIdeaOff.firstWhere((t) => t.id == taskIdea.id);
+      expect(migratedIdeaTask.status, TaskStatus.todo);
+
+      // Cleanup
+      await service.deleteProject(project.id);
+    });
+
+    test('Toggles project bookmark and sorts bookmarked projects on top', () async {
+      final p1 = await service.createProject('Alpha Project');
+      final p2 = await service.createProject('Beta Project');
+
+      // Initially neither is bookmarked
+      expect(p1.isBookmarked, isFalse);
+      expect(p2.isBookmarked, isFalse);
+
+      // Bookmark p1
+      await service.toggleProjectBookmark(p1.id);
+      final projectsAfterBookmark = await service.streamProjects().first;
+      final bookmarkedP1 = projectsAfterBookmark.firstWhere((p) => p.id == p1.id);
+      expect(bookmarkedP1.isBookmarked, isTrue);
+
+      // In the stream, bookmarked p1 should be ahead of unbookmarked p2
+      final p1Idx = projectsAfterBookmark.indexWhere((p) => p.id == p1.id);
+      final p2Idx = projectsAfterBookmark.indexWhere((p) => p.id == p2.id);
+      expect(p1Idx, lessThan(p2Idx));
+
+      // Unbookmark p1
+      await service.toggleProjectBookmark(p1.id);
+      final projectsAfterUnbookmark = await service.streamProjects().first;
+      final unbookmarkedP1 = projectsAfterUnbookmark.firstWhere((p) => p.id == p1.id);
+      expect(unbookmarkedP1.isBookmarked, isFalse);
+
+      await service.deleteProject(p1.id);
+      await service.deleteProject(p2.id);
+    });
+
+    test('Adding a task to an older project updates modified time and sorts it ahead of newer unbookmarked projects', () async {
+      final olderProject = await service.createProject('Older Project');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final newerProject = await service.createProject('Newer Project');
+
+      // Initially newerProject is ahead of olderProject
+      var projects = await service.streamProjects().first;
+      expect(projects.indexWhere((p) => p.id == newerProject.id),
+          lessThan(projects.indexWhere((p) => p.id == olderProject.id)));
+
+      // Now add a task to olderProject
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await service.createTask(
+        projectId: olderProject.id,
+        content: 'New idea on older project',
+        status: TaskStatus.idea,
+      );
+
+      // olderProject should now be touched and sorted ahead of newerProject
+      projects = await service.streamProjects().first;
+      expect(projects.indexWhere((p) => p.id == olderProject.id),
+          lessThan(projects.indexWhere((p) => p.id == newerProject.id)));
+
+      // Bookmark newerProject -> it should move back to the top regardless of olderProject's recent modification
+      await service.toggleProjectBookmark(newerProject.id);
+      projects = await service.streamProjects().first;
+      expect(projects.indexWhere((p) => p.id == newerProject.id),
+          lessThan(projects.indexWhere((p) => p.id == olderProject.id)));
+
+      await service.deleteProject(olderProject.id);
+      await service.deleteProject(newerProject.id);
     });
 
     test('Auth throws informative AuthException when Supabase backend is not configured', () async {
@@ -306,6 +480,45 @@ void main() {
       // Corrupted JSON returns null gracefully without crashing
       final corrupted = PendingOp.fromJson({'invalid': true});
       expect(corrupted, isNull);
+    });
+
+    test('Recycle Bin soft delete, restore, and 30-day purge', () async {
+      final project = await service.createProject('Recycle Bin Project');
+      final task = await service.createTask(
+        projectId: project.id,
+        content: 'Recycle Bin Task',
+      );
+
+      expect(service.localProjects.any((p) => p.id == project.id), isTrue);
+      expect(service.localTasks.any((t) => t.id == task.id), isTrue);
+      expect(service.deletedProjects.any((p) => p.id == project.id), isFalse);
+      expect(service.deletedTasks.any((t) => t.id == task.id), isFalse);
+
+      // Soft delete task
+      await service.deleteTask(task.id);
+      expect(service.localTasks.any((t) => t.id == task.id), isFalse);
+      expect(service.deletedTasks.any((t) => t.id == task.id), isTrue);
+
+      // Restore task
+      await service.restoreTask(task.id);
+      expect(service.localTasks.any((t) => t.id == task.id), isTrue);
+      expect(service.deletedTasks.any((t) => t.id == task.id), isFalse);
+
+      // Soft delete project (which also moves tasks to deleted)
+      await service.deleteProject(project.id);
+      expect(service.localProjects.any((p) => p.id == project.id), isFalse);
+      expect(service.deletedProjects.any((p) => p.id == project.id), isTrue);
+
+      // Restore project
+      await service.restoreProject(project.id);
+      expect(service.localProjects.any((p) => p.id == project.id), isTrue);
+      expect(service.deletedProjects.any((p) => p.id == project.id), isFalse);
+
+      // Permanent delete
+      await service.deleteProject(project.id);
+      await service.emptyRecycleBin();
+      expect(service.deletedProjects.any((p) => p.id == project.id), isFalse);
+      expect(service.deletedTasks.any((t) => t.id == task.id), isFalse);
     });
 
     test('Offline-first stream persistence retains projects and tasks in memory and streams', () async {

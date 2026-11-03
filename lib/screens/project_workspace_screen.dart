@@ -12,6 +12,27 @@ import '../utils/error_helper.dart';
 import '../utils/uuid.dart';
 import '../widgets/task_tile.dart';
 
+enum WorkspaceTabType {
+  overview,
+  idea,
+  todo,
+  inProgress,
+  testing,
+  done,
+}
+
+class _WorkspaceTabDef {
+  final WorkspaceTabType type;
+  final String label;
+  final Color dotColor;
+
+  const _WorkspaceTabDef({
+    required this.type,
+    required this.label,
+    required this.dotColor,
+  });
+}
+
 class ProjectWorkspaceScreen extends StatefulWidget {
   final Project project;
 
@@ -25,7 +46,7 @@ class ProjectWorkspaceScreen extends StatefulWidget {
 }
 
 class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final SupabaseService _supabase = SupabaseService.instance;
   final TextEditingController _quickAddController = TextEditingController();
   final FocusNode _quickAddFocusNode = FocusNode();
@@ -50,12 +71,57 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     return Platform.isWindows || Platform.isMacOS || Platform.isLinux;
   }
 
+  List<_WorkspaceTabDef> _getActiveTabs(WorkflowSettings settings) {
+    final tabs = <_WorkspaceTabDef>[];
+    if (settings.enableOverview) {
+      tabs.add(const _WorkspaceTabDef(
+        type: WorkspaceTabType.overview,
+        label: 'Overview',
+        dotColor: Color(0xFF8B5CF6),
+      ));
+    }
+    if (settings.enableIdea) {
+      tabs.add(const _WorkspaceTabDef(
+        type: WorkspaceTabType.idea,
+        label: 'Idea',
+        dotColor: Color(0xFF818CF8),
+      ));
+    }
+    tabs.add(const _WorkspaceTabDef(
+      type: WorkspaceTabType.todo,
+      label: 'Todo',
+      dotColor: Color(0xFF38BDF8),
+    ));
+    tabs.add(const _WorkspaceTabDef(
+      type: WorkspaceTabType.inProgress,
+      label: 'In Progress',
+      dotColor: Color(0xFFF59E0B),
+    ));
+    if (settings.enableTesting) {
+      tabs.add(const _WorkspaceTabDef(
+        type: WorkspaceTabType.testing,
+        label: 'Testing',
+        dotColor: Color(0xFFEC4899),
+      ));
+    }
+    tabs.add(const _WorkspaceTabDef(
+      type: WorkspaceTabType.done,
+      label: 'Done',
+      dotColor: Color(0xFF10B981),
+    ));
+    return tabs;
+  }
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    final settings = _supabase.workflowSettingsNotifier.value;
+    final tabs = _getActiveTabs(settings);
+    _tabController = TabController(length: tabs.length, vsync: this);
+    _tabController.addListener(_onTabSelectionChanged);
     _initStream();
     _supabase.currentUserNotifier.addListener(_onAuthChanged);
+    _supabase.workflowSettingsNotifier.addListener(_onWorkflowSettingsChanged);
 
     // Auto-focus quick-add field on desktop for rapid-fire task entry
     if (_isDesktopPlatform) {
@@ -63,6 +129,27 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         _quickAddFocusNode.requestFocus();
       });
     }
+  }
+
+  void _onTabSelectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onWorkflowSettingsChanged() {
+    final settings = _supabase.workflowSettingsNotifier.value;
+    final tabs = _getActiveTabs(settings);
+    if (tabs.length != _tabController.length) {
+      final oldIndex = _tabController.index;
+      _tabController.removeListener(_onTabSelectionChanged);
+      _tabController.dispose();
+      _tabController = TabController(
+        length: tabs.length,
+        vsync: this,
+        initialIndex: oldIndex.clamp(0, tabs.length - 1),
+      );
+      _tabController.addListener(_onTabSelectionChanged);
+    }
+    if (mounted) setState(() {});
   }
 
   void _initStream() {
@@ -80,8 +167,10 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   @override
   void dispose() {
     _supabase.currentUserNotifier.removeListener(_onAuthChanged);
+    _supabase.workflowSettingsNotifier.removeListener(_onWorkflowSettingsChanged);
     _quickAddController.dispose();
     _quickAddFocusNode.dispose();
+    _tabController.removeListener(_onTabSelectionChanged);
     _tabController.dispose();
     _undoSnackbarDismissTimer?.cancel();
     // Finalize any active deletion timers immediately on exit
@@ -108,12 +197,15 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     _quickAddController.clear();
     _quickAddFocusNode.requestFocus();
 
+    final settings = _supabase.workflowSettingsNotifier.value;
+    final initialStatus = settings.enableIdea ? TaskStatus.idea : TaskStatus.todo;
+
     final newId = generateUuid();
     final newTask = TaskItem(
       id: newId,
       projectId: widget.project.id,
       content: text,
-      status: TaskStatus.idea,
+      status: initialStatus,
       createdAt: DateTime.now(),
     );
 
@@ -126,7 +218,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
       id: newId,
       projectId: widget.project.id,
       content: text,
-      status: TaskStatus.idea,
+      status: initialStatus,
     )
         .then((savedTask) {
       if (mounted) {
@@ -142,11 +234,11 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         setState(() {
           _pendingTasks.removeWhere((t) => t.id == newId);
         });
-        final desc = ErrorHelper.describe(error, action: 'add idea');
+        final desc = ErrorHelper.describe(error, action: 'add task');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Failed to add idea: $desc',
+              'Failed to add task: $desc',
               style: GoogleFonts.inter(color: Colors.white),
             ),
             backgroundColor: const Color(0xFF18181B),
@@ -164,7 +256,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   void _advanceTask(TaskItem task) {
-    final nextStatus = task.status.next;
+    final settings = _supabase.workflowSettingsNotifier.value;
+    final nextStatus = task.status.nextWith(hasTesting: settings.enableTesting);
     if (task.status == nextStatus) return;
 
     setState(() {
@@ -198,10 +291,8 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   void _finishTask(TaskItem task) {
-    // Instant jump: if idea or working_on -> jump directly to done; if done -> tested
-    final targetStatus = (task.status == TaskStatus.done)
-        ? TaskStatus.tested
-        : TaskStatus.done;
+    const targetStatus = TaskStatus.done;
+    if (task.status == targetStatus) return;
 
     setState(() {
       _pendingStatusOverrides[task.id] = targetStatus;
@@ -234,7 +325,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   void _deleteTask(TaskItem task) {
-    // If there is an existing pending deletion timer for this task, cancel it
     _pendingDeletionTimers[task.id]?.cancel();
     _deletedTaskCache[task.id] = task;
 
@@ -247,7 +337,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         ? '${task.content.substring(0, 28)}...'
         : task.content;
 
-    // Show floating SnackBar with UNDO action for 4 seconds
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
     _undoSnackbarDismissTimer?.cancel();
@@ -277,35 +366,26 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
       ),
     );
 
-    // Explicit dismiss timer ensures SnackBar always auto-dismisses after 4 seconds
-    // even on platforms or assistive setups (Windows, TalkBack) where SnackBarAction
-    // causes Flutter to persist snackbars indefinitely.
     _undoSnackbarDismissTimer = Timer(const Duration(seconds: 4), () {
       if (mounted) {
         messenger.hideCurrentSnackBar();
       }
     });
 
-    // Schedule actual persistent database delete after 4-second undo grace period
     _pendingDeletionTimers[task.id] = Timer(const Duration(seconds: 4), () {
       _finalizeTaskDeletion(task.id);
     });
   }
 
   void _undoDeleteTask(String taskId) {
-    // Cancel timers and dismiss the undo snackbar immediately
     _undoSnackbarDismissTimer?.cancel();
     _pendingDeletionTimers.remove(taskId)?.cancel();
     final restoredTask = _deletedTaskCache.remove(taskId);
 
-    if (restoredTask != null) {
+    if (restoredTask != null && mounted) {
       setState(() {
         _pendingDeletions.remove(taskId);
-        if (!_pendingTasks.any((t) => t.id == taskId)) {
-          _pendingTasks.insert(0, restoredTask);
-        }
       });
-
       final messenger = ScaffoldMessenger.of(context);
       messenger.clearSnackBars();
       messenger.showSnackBar(
@@ -354,73 +434,59 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     });
   }
 
+  void _navigateToTab(WorkspaceTabType type) {
+    final settings = _supabase.workflowSettingsNotifier.value;
+    final tabs = _getActiveTabs(settings);
+    final idx = tabs.indexWhere((t) => t.type == type);
+    if (idx != -1 && idx < _tabController.length) {
+      _tabController.animateTo(idx);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
-    final borderColor = isDark
-        ? const Color(0xFF27272A) // Zinc 800
-        : const Color(0xFFE4E4E7); // Zinc 200
+    final borderColor =
+        isDark ? const Color(0xFF27272A) : const Color(0xFFE4E4E7);
 
     return StreamBuilder<List<TaskItem>>(
       stream: _tasksStream,
       builder: (context, snapshot) {
         final serverTasks = snapshot.data ?? [];
 
-        // Build deduplicated task map:
         final Map<String, TaskItem> mergedMap = {};
-
-        // 1. Process server tasks
         for (final t in serverTasks) {
-          // If server already contains our pending task, clear it from pending
-          _pendingTasks.removeWhere((p) => p.id == t.id);
-
-          // If server status caught up with local override, clear override
-          if (_pendingStatusOverrides[t.id] == t.status) {
-            _pendingStatusOverrides.remove(t.id);
-          }
-
-          // If user deleted this task locally, skip it
-          if (_pendingDeletions.contains(t.id)) {
-            continue;
-          }
-
-          // Apply local status override if pending
-          if (_pendingStatusOverrides.containsKey(t.id)) {
-            mergedMap[t.id] = t.copyWith(status: _pendingStatusOverrides[t.id]!);
-          } else {
-            mergedMap[t.id] = t;
+          if (!_pendingDeletions.contains(t.id)) {
+            final effectiveStatus = _pendingStatusOverrides[t.id] ?? t.status;
+            mergedMap[t.id] = t.copyWith(status: effectiveStatus);
           }
         }
 
-        // 2. Add local pending tasks that haven't arrived from server yet
         for (final pending in _pendingTasks) {
-          if (!mergedMap.containsKey(pending.id) && !_pendingDeletions.contains(pending.id)) {
-            final effectiveStatus = _pendingStatusOverrides[pending.id] ?? pending.status;
+          if (!_pendingDeletions.contains(pending.id)) {
+            final effectiveStatus =
+                _pendingStatusOverrides[pending.id] ?? pending.status;
             mergedMap[pending.id] = pending.copyWith(status: effectiveStatus);
           }
         }
 
-        // Clean up pending deletions that are no longer on server
-        _pendingDeletions.removeWhere((delId) => !serverTasks.any((t) => t.id == delId));
+        _pendingDeletions.removeWhere(
+            (delId) => !serverTasks.any((t) => t.id == delId));
 
         final allTasks = mergedMap.values.toList();
-        // Consistently sort newest first (most recently added tasks at the top)
         allTasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-        final ideaTasks = allTasks
-            .where((t) => t.status == TaskStatus.idea)
-            .toList();
-        final workingTasks = allTasks
-            .where((t) => t.status == TaskStatus.workingOn)
-            .toList();
-        final doneTasks = allTasks
-            .where((t) => t.status == TaskStatus.done)
-            .toList();
-        final testedTasks = allTasks
-            .where((t) => t.status == TaskStatus.tested)
-            .toList();
+        final ideaTasks =
+            allTasks.where((t) => t.status == TaskStatus.idea).toList();
+        final todoTasks =
+            allTasks.where((t) => t.status == TaskStatus.todo).toList();
+        final workingTasks =
+            allTasks.where((t) => t.status == TaskStatus.workingOn).toList();
+        final testedTasks =
+            allTasks.where((t) => t.status == TaskStatus.tested).toList();
+        final doneTasks =
+            allTasks.where((t) => t.status == TaskStatus.done).toList();
 
         return Scaffold(
           backgroundColor: theme.scaffoldBackgroundColor,
@@ -483,12 +549,44 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                                   '${allTasks.where((t) => t.status.isActive).length} active',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 11,
-                                    color: isDark ? Colors.white70 : Colors.black87,
+                                    color:
+                                        isDark ? Colors.white70 : Colors.black87,
                                   ),
                                 ),
                               ),
                             ],
                           ),
+                        ),
+                        StreamBuilder<List<Project>>(
+                          stream: _supabase.streamProjects(),
+                          builder: (context, projSnapshot) {
+                            final liveProj = projSnapshot.data?.firstWhere(
+                                  (p) => p.id == widget.project.id,
+                                  orElse: () => widget.project,
+                                ) ??
+                                widget.project;
+                            final isPinned = liveProj.isBookmarked;
+
+                            return IconButton(
+                              tooltip: isPinned
+                                  ? 'Unpin project'
+                                  : 'Bookmark (pin to top)',
+                              icon: Icon(
+                                isPinned
+                                    ? AppIcons.bookmark
+                                    : AppIcons.bookmarkOutline,
+                                size: 20,
+                                color: isPinned
+                                    ? const Color(0xFFF59E0B)
+                                    : (isDark
+                                        ? Colors.white54
+                                        : Colors.black54),
+                              ),
+                              splashRadius: 18,
+                              onPressed: () => _supabase
+                                  .toggleProjectBookmark(widget.project.id),
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -497,36 +595,122 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
               ),
             ),
           ),
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final isWideDesktop = constraints.maxWidth >= 950;
+          body: ValueListenableBuilder<WorkflowSettings>(
+            valueListenable: _supabase.workflowSettingsNotifier,
+            builder: (context, settings, _) {
+              final activeTabs = _getActiveTabs(settings);
+              final currentTab = activeTabs.isNotEmpty &&
+                      _tabController.index < activeTabs.length
+                  ? activeTabs[_tabController.index].type
+                  : WorkspaceTabType.overview;
 
-              return Column(
-                children: [
-                  // Persistent Quick-Add Bar
-                  _buildQuickAddBar(isDark: isDark, borderColor: borderColor),
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWideDesktop = constraints.maxWidth >= 950;
 
-                  // Workspace content: Adaptive Split-Column on wide screens, Tabs on mobile
-                  Expanded(
-                    child: isWideDesktop
-                        ? _buildDesktopColumns(
-                            ideaTasks: ideaTasks,
-                            workingTasks: workingTasks,
-                            doneTasks: doneTasks,
-                            testedTasks: testedTasks,
-                            isDark: isDark,
-                            borderColor: borderColor,
-                          )
-                        : _buildMobileTabs(
-                            ideaTasks: ideaTasks,
-                            workingTasks: workingTasks,
-                            doneTasks: doneTasks,
-                            testedTasks: testedTasks,
-                            isDark: isDark,
-                            borderColor: borderColor,
-                          ),
-                  ),
-                ],
+                  return Column(
+                    children: [
+                      // Persistent Quick-Add Bar
+                      _buildQuickAddBar(isDark: isDark, borderColor: borderColor),
+
+                      // Tactile Segmented Pill Track (TabBar)
+                      _buildTabBarTrack(
+                        activeTabs: activeTabs,
+                        ideaTasks: ideaTasks,
+                        todoTasks: todoTasks,
+                        workingTasks: workingTasks,
+                        testedTasks: testedTasks,
+                        doneTasks: doneTasks,
+                        allTasks: allTasks,
+                        isDark: isDark,
+                        borderColor: borderColor,
+                      ),
+
+                      // Workspace Content:
+                      // If Overview is active tab -> show Overview View
+                      // Otherwise: on wide desktop -> Desktop Columns; on mobile -> TabBarView
+                      Expanded(
+                        child: currentTab == WorkspaceTabType.overview
+                            ? _buildOverviewView(
+                                allTasks: allTasks,
+                                ideaTasks: ideaTasks,
+                                todoTasks: todoTasks,
+                                workingTasks: workingTasks,
+                                testedTasks: testedTasks,
+                                doneTasks: doneTasks,
+                                settings: settings,
+                                isDark: isDark,
+                                borderColor: borderColor,
+                              )
+                            : (isWideDesktop
+                                ? _buildDesktopColumns(
+                                    ideaTasks: ideaTasks,
+                                    todoTasks: todoTasks,
+                                    workingTasks: workingTasks,
+                                    testedTasks: testedTasks,
+                                    doneTasks: doneTasks,
+                                    settings: settings,
+                                    isDark: isDark,
+                                    borderColor: borderColor,
+                                  )
+                                : TabBarView(
+                                    controller: _tabController,
+                                    children: activeTabs.map((tabDef) {
+                                      switch (tabDef.type) {
+                                        case WorkspaceTabType.overview:
+                                          return _buildOverviewView(
+                                            allTasks: allTasks,
+                                            ideaTasks: ideaTasks,
+                                            todoTasks: todoTasks,
+                                            workingTasks: workingTasks,
+                                            testedTasks: testedTasks,
+                                            doneTasks: doneTasks,
+                                            settings: settings,
+                                            isDark: isDark,
+                                            borderColor: borderColor,
+                                          );
+                                        case WorkspaceTabType.idea:
+                                          return _buildTaskList(
+                                            tasks: ideaTasks,
+                                            title: 'Idea',
+                                            isDark: isDark,
+                                            hasTesting: settings.enableTesting,
+                                          );
+                                        case WorkspaceTabType.todo:
+                                          return _buildTaskList(
+                                            tasks: todoTasks,
+                                            title: 'Todo',
+                                            isDark: isDark,
+                                            hasTesting: settings.enableTesting,
+                                          );
+                                        case WorkspaceTabType.inProgress:
+                                          return _buildTaskList(
+                                            tasks: workingTasks,
+                                            title: 'In Progress',
+                                            isDark: isDark,
+                                            hasTesting: settings.enableTesting,
+                                          );
+                                        case WorkspaceTabType.testing:
+                                          return _buildTaskList(
+                                            tasks: testedTasks,
+                                            title: 'Testing',
+                                            isDark: isDark,
+                                            hasTesting: settings.enableTesting,
+                                          );
+                                        case WorkspaceTabType.done:
+                                          return _buildTaskList(
+                                            tasks: doneTasks,
+                                            title: 'Done',
+                                            isDark: isDark,
+                                            hasTesting: settings.enableTesting,
+                                          );
+                                      }
+                                    }).toList(),
+                                  )),
+                      ),
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -622,257 +806,90 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
   }
 
   // ---------------------------------------------------------------------------
-  // Desktop 4-Column Split View (Linear / Raycast Style)
+  // Segmented Pill TabBar Track
   // ---------------------------------------------------------------------------
 
-  Widget _buildDesktopColumns({
+  Widget _buildTabBarTrack({
+    required List<_WorkspaceTabDef> activeTabs,
     required List<TaskItem> ideaTasks,
+    required List<TaskItem> todoTasks,
     required List<TaskItem> workingTasks,
-    required List<TaskItem> doneTasks,
     required List<TaskItem> testedTasks,
+    required List<TaskItem> doneTasks,
+    required List<TaskItem> allTasks,
     required bool isDark,
     required Color borderColor,
   }) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1400),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _buildColumnSection(
-                title: 'Idea',
-                tasks: ideaTasks,
-                status: TaskStatus.idea,
-                isDark: isDark,
-                borderColor: borderColor,
-              ),
-            ),
-            VerticalDivider(width: 1, thickness: 1, color: borderColor),
-            Expanded(
-              child: _buildColumnSection(
-                title: 'Working On',
-                tasks: workingTasks,
-                status: TaskStatus.workingOn,
-                isDark: isDark,
-                borderColor: borderColor,
-              ),
-            ),
-            VerticalDivider(width: 1, thickness: 1, color: borderColor),
-            Expanded(
-              child: _buildColumnSection(
-                title: 'Done',
-                tasks: doneTasks,
-                status: TaskStatus.done,
-                isDark: isDark,
-                borderColor: borderColor,
-              ),
-            ),
-            VerticalDivider(width: 1, thickness: 1, color: borderColor),
-            Expanded(
-              child: _buildColumnSection(
-                title: 'Tested',
-                tasks: testedTasks,
-                status: TaskStatus.tested,
-                isDark: isDark,
-                borderColor: borderColor,
-              ),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.all(3.5),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF131316) : const Color(0xFFF1F1F4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: TabBar(
+        controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.zero,
+        labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+        dividerColor: Colors.transparent,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(
+          color: isDark ? const Color(0xFF242429) : Colors.white,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFF38383E)
+                : const Color(0xFFE2E2E6),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+              blurRadius: 5,
+              offset: const Offset(0, 1.5),
             ),
           ],
         ),
+        onTap: (_) => HapticFeedback.selectionClick(),
+        tabs: activeTabs.asMap().entries.map((entry) {
+          final index = entry.key;
+          final tabDef = entry.value;
+          int count;
+          switch (tabDef.type) {
+            case WorkspaceTabType.overview:
+              count = allTasks.length;
+              break;
+            case WorkspaceTabType.idea:
+              count = ideaTasks.length;
+              break;
+            case WorkspaceTabType.todo:
+              count = todoTasks.length;
+              break;
+            case WorkspaceTabType.inProgress:
+              count = workingTasks.length;
+              break;
+            case WorkspaceTabType.testing:
+              count = testedTasks.length;
+              break;
+            case WorkspaceTabType.done:
+              count = doneTasks.length;
+              break;
+          }
+          return _buildTabItem(
+            index: index,
+            label: tabDef.label,
+            count: count,
+            dotColor: tabDef.dotColor,
+            isDark: isDark,
+          );
+        }).toList(),
       ),
-    );
-  }
-
-  Widget _buildColumnSection({
-    required String title,
-    required List<TaskItem> tasks,
-    required TaskStatus status,
-    required bool isDark,
-    required Color borderColor,
-  }) {
-    return Column(
-      children: [
-        // Column Header
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: borderColor, width: 1)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
-                  color: isDark ? Colors.white : Colors.black,
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF27272A)
-                      : const Color(0xFFF4F4F5),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  '${tasks.length}',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white70 : Colors.black87,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        // Task List
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => _supabase.sync(isManual: true),
-            color: isDark ? Colors.white : Colors.black,
-            backgroundColor: isDark ? const Color(0xFF1E1E22) : Colors.white,
-            child: tasks.isEmpty
-                ? LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      child: ConstrainedBox(
-                        constraints:
-                            BoxConstraints(minHeight: constraints.maxHeight),
-                        child: _buildEmptyState(title: title, isDark: isDark),
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(12),
-                    itemCount: tasks.length,
-                    itemBuilder: (context, index) {
-                      final task = tasks[index];
-                      return TaskTile(
-                        task: task,
-                        onAdvance: _advanceTask,
-                        onFinish: _finishTask,
-                        onDelete: _deleteTask,
-                      );
-                    },
-                  ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Mobile / Narrow View (Bespoke Segmented Capsule Tabs with TabBarView)
-  // ---------------------------------------------------------------------------
-
-  Widget _buildMobileTabs({
-    required List<TaskItem> ideaTasks,
-    required List<TaskItem> workingTasks,
-    required List<TaskItem> doneTasks,
-    required List<TaskItem> testedTasks,
-    required bool isDark,
-    required Color borderColor,
-  }) {
-    return Column(
-      children: [
-        // Tactile Segmented Pill Track
-        Container(
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          padding: const EdgeInsets.all(3.5),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF131316) : const Color(0xFFF1F1F4),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: borderColor, width: 1),
-          ),
-          child: TabBar(
-            controller: _tabController,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.zero,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 3),
-            splashFactory: NoSplash.splashFactory,
-            overlayColor: WidgetStateProperty.all(Colors.transparent),
-            dividerColor: Colors.transparent,
-            indicatorSize: TabBarIndicatorSize.tab,
-            indicator: BoxDecoration(
-              color: isDark ? const Color(0xFF242429) : Colors.white,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(
-                color: isDark
-                    ? const Color(0xFF38383E)
-                    : const Color(0xFFE2E2E6),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-                  blurRadius: 5,
-                  offset: const Offset(0, 1.5),
-                ),
-              ],
-            ),
-            onTap: (_) => HapticFeedback.selectionClick(),
-            tabs: [
-              _buildTabItem(
-                index: 0,
-                label: 'Idea',
-                count: ideaTasks.length,
-                dotColor: const Color(0xFF818CF8), // Indigo
-                isDark: isDark,
-              ),
-              _buildTabItem(
-                index: 1,
-                label: 'Working',
-                count: workingTasks.length,
-                dotColor: const Color(0xFFF59E0B), // Amber
-                isDark: isDark,
-              ),
-              _buildTabItem(
-                index: 2,
-                label: 'Done',
-                count: doneTasks.length,
-                dotColor: const Color(0xFF10B981), // Emerald
-                isDark: isDark,
-              ),
-              _buildTabItem(
-                index: 3,
-                label: 'Tested',
-                count: testedTasks.length,
-                dotColor: const Color(0xFF38BDF8), // Sky
-                isDark: isDark,
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tabController,
-            children: [
-              _buildTaskList(tasks: ideaTasks, title: 'Idea', isDark: isDark),
-              _buildTaskList(
-                tasks: workingTasks,
-                title: 'Working',
-                isDark: isDark,
-              ),
-              _buildTaskList(tasks: doneTasks, title: 'Done', isDark: isDark),
-              _buildTaskList(
-                tasks: testedTasks,
-                title: 'Tested',
-                isDark: isDark,
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -939,7 +956,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Minimal glowing status dot
                 Container(
                   width: 6,
                   height: 6,
@@ -960,8 +976,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                   ),
                 ),
                 const SizedBox(width: 7),
-
-                // Label
                 Text(
                   label,
                   style: GoogleFonts.inter(
@@ -973,8 +987,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                   ),
                 ),
                 const SizedBox(width: 6),
-
-                // Micro count capsule
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
@@ -1010,10 +1022,578 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Project Overview Dashboard View
+  // ---------------------------------------------------------------------------
+
+  Widget _buildOverviewView({
+    required List<TaskItem> allTasks,
+    required List<TaskItem> ideaTasks,
+    required List<TaskItem> todoTasks,
+    required List<TaskItem> workingTasks,
+    required List<TaskItem> testedTasks,
+    required List<TaskItem> doneTasks,
+    required WorkflowSettings settings,
+    required bool isDark,
+    required Color borderColor,
+  }) {
+    final totalCount = allTasks.length;
+    final doneCount = doneTasks.length;
+    final activeCount = allTasks.where((t) => t.status.isActive).length;
+    final percent = totalCount > 0 ? (doneCount / totalCount) : 0.0;
+    final percentFormatted = (percent * 100).round();
+
+    final cardBg = isDark ? const Color(0xFF141416) : Colors.white;
+    final statCardBg =
+        isDark ? const Color(0xFF18181B) : const Color(0xFFF8FAFC);
+    final innerBg = isDark ? const Color(0xFF1E1E22) : const Color(0xFFF1F5F9);
+
+    return RefreshIndicator(
+      onRefresh: () => _supabase.sync(isManual: true),
+      color: isDark ? Colors.white : Colors.black,
+      backgroundColor: isDark ? const Color(0xFF1E1E22) : Colors.white,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        children: [
+          // 1. Progress Banner Card
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor, width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Project Health & Progress',
+                            style: GoogleFonts.inter(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: isDark ? Colors.white : Colors.black,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            totalCount == 0
+                                ? 'No tasks created yet'
+                                : '$doneCount of $totalCount tasks completed',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: isDark ? Colors.white60 : Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFFECFDF5),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF38BDF8).withValues(alpha: 0.3)
+                              : const Color(0xFF10B981).withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(
+                        '$percentFormatted%',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: isDark
+                              ? const Color(0xFF38BDF8)
+                              : const Color(0xFF059669),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: totalCount == 0 ? 0.0 : percent,
+                    minHeight: 8,
+                    backgroundColor: innerBg,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      isDark
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFF059669),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _buildMetricPill(
+                      label: '$activeCount Active',
+                      color: const Color(0xFFF59E0B),
+                      innerBg: innerBg,
+                      borderColor: borderColor,
+                      isDark: isDark,
+                    ),
+                    _buildMetricPill(
+                      label: '$doneCount Completed',
+                      color: const Color(0xFF10B981),
+                      innerBg: innerBg,
+                      borderColor: borderColor,
+                      isDark: isDark,
+                    ),
+                    _buildMetricPill(
+                      label: '$totalCount Total',
+                      color: isDark ? Colors.white70 : Colors.black87,
+                      innerBg: innerBg,
+                      borderColor: borderColor,
+                      isDark: isDark,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // 2. Stage Breakdown Metrics
+          Text(
+            'PIPELINE STAGES',
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: isDark ? Colors.white38 : Colors.black38,
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          LayoutBuilder(
+            builder: (context, box) {
+              final isWide = box.maxWidth >= 600;
+              final cardWidth = isWide ? (box.maxWidth - 12) / 2 : box.maxWidth;
+
+              return Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  if (settings.enableIdea)
+                    _buildStageCard(
+                      title: 'Idea',
+                      subtitle: 'Backlog & capture',
+                      count: ideaTasks.length,
+                      dotColor: const Color(0xFF818CF8),
+                      width: cardWidth,
+                      statCardBg: statCardBg,
+                      borderColor: borderColor,
+                      isDark: isDark,
+                      onTap: () => _navigateToTab(WorkspaceTabType.idea),
+                    ),
+                  _buildStageCard(
+                    title: 'Todo',
+                    subtitle: 'Ready to work on',
+                    count: todoTasks.length,
+                    dotColor: const Color(0xFF38BDF8),
+                    width: cardWidth,
+                    statCardBg: statCardBg,
+                    borderColor: borderColor,
+                    isDark: isDark,
+                    onTap: () => _navigateToTab(WorkspaceTabType.todo),
+                  ),
+                  _buildStageCard(
+                    title: 'In Progress',
+                    subtitle: 'Currently working on',
+                    count: workingTasks.length,
+                    dotColor: const Color(0xFFF59E0B),
+                    width: cardWidth,
+                    statCardBg: statCardBg,
+                    borderColor: borderColor,
+                    isDark: isDark,
+                    onTap: () => _navigateToTab(WorkspaceTabType.inProgress),
+                  ),
+                  if (settings.enableTesting)
+                    _buildStageCard(
+                      title: 'Testing',
+                      subtitle: 'Quality verification',
+                      count: testedTasks.length,
+                      dotColor: const Color(0xFFEC4899),
+                      width: cardWidth,
+                      statCardBg: statCardBg,
+                      borderColor: borderColor,
+                      isDark: isDark,
+                      onTap: () => _navigateToTab(WorkspaceTabType.testing),
+                    ),
+                  _buildStageCard(
+                    title: 'Done',
+                    subtitle: 'Completed tasks',
+                    count: doneTasks.length,
+                    dotColor: const Color(0xFF10B981),
+                    width: cardWidth,
+                    statCardBg: statCardBg,
+                    borderColor: borderColor,
+                    isDark: isDark,
+                    onTap: () => _navigateToTab(WorkspaceTabType.done),
+                  ),
+                ],
+              );
+            },
+          ),
+
+          const SizedBox(height: 18),
+
+          // 3. Unified All Tasks List
+          Text(
+            'ALL TASKS (${allTasks.length})',
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: isDark ? Colors.white38 : Colors.black38,
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          if (allTasks.isEmpty)
+            _buildEmptyState(title: 'Tasks', isDark: isDark)
+          else
+            ...allTasks.map((t) => TaskTile(
+                  task: t,
+                  hasTesting: settings.enableTesting,
+                  onAdvance: _advanceTask,
+                  onFinish: _finishTask,
+                  onDelete: _deleteTask,
+                )),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricPill({
+    required String label,
+    required Color color,
+    required Color innerBg,
+    required Color borderColor,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: innerBg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white70 : Colors.black87,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStageCard({
+    required String title,
+    required String subtitle,
+    required int count,
+    required Color dotColor,
+    required double width,
+    required Color statCardBg,
+    required Color borderColor,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: statCardBg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: borderColor, width: 1),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: dotColor,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      color: isDark ? Colors.white54 : Colors.black45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: dotColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: GoogleFonts.jetBrainsMono(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: dotColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: isDark ? Colors.white38 : Colors.black38,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Desktop Split View (Kanban Style)
+  // ---------------------------------------------------------------------------
+
+  Widget _buildDesktopColumns({
+    required List<TaskItem> ideaTasks,
+    required List<TaskItem> todoTasks,
+    required List<TaskItem> workingTasks,
+    required List<TaskItem> testedTasks,
+    required List<TaskItem> doneTasks,
+    required WorkflowSettings settings,
+    required bool isDark,
+    required Color borderColor,
+  }) {
+    final columns = <Widget>[];
+
+    if (settings.enableIdea) {
+      if (columns.isNotEmpty) {
+        columns.add(VerticalDivider(width: 1, thickness: 1, color: borderColor));
+      }
+      columns.add(Expanded(
+        child: _buildColumnSection(
+          title: 'Idea',
+          tasks: ideaTasks,
+          status: TaskStatus.idea,
+          hasTesting: settings.enableTesting,
+          isDark: isDark,
+          borderColor: borderColor,
+        ),
+      ));
+    }
+
+    if (columns.isNotEmpty) {
+      columns.add(VerticalDivider(width: 1, thickness: 1, color: borderColor));
+    }
+    columns.add(Expanded(
+      child: _buildColumnSection(
+        title: 'Todo',
+        tasks: todoTasks,
+        status: TaskStatus.todo,
+        hasTesting: settings.enableTesting,
+        isDark: isDark,
+        borderColor: borderColor,
+      ),
+    ));
+
+    columns.add(VerticalDivider(width: 1, thickness: 1, color: borderColor));
+    columns.add(Expanded(
+      child: _buildColumnSection(
+        title: 'In Progress',
+        tasks: workingTasks,
+        status: TaskStatus.workingOn,
+        hasTesting: settings.enableTesting,
+        isDark: isDark,
+        borderColor: borderColor,
+      ),
+    ));
+
+    if (settings.enableTesting) {
+      columns.add(VerticalDivider(width: 1, thickness: 1, color: borderColor));
+      columns.add(Expanded(
+        child: _buildColumnSection(
+          title: 'Testing',
+          tasks: testedTasks,
+          status: TaskStatus.tested,
+          hasTesting: settings.enableTesting,
+          isDark: isDark,
+          borderColor: borderColor,
+        ),
+      ));
+    }
+
+    columns.add(VerticalDivider(width: 1, thickness: 1, color: borderColor));
+    columns.add(Expanded(
+      child: _buildColumnSection(
+        title: 'Done',
+        tasks: doneTasks,
+        status: TaskStatus.done,
+        hasTesting: settings.enableTesting,
+        isDark: isDark,
+        borderColor: borderColor,
+      ),
+    ));
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1600),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: columns,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildColumnSection({
+    required String title,
+    required List<TaskItem> tasks,
+    required TaskStatus status,
+    required bool hasTesting,
+    required bool isDark,
+    required Color borderColor,
+  }) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: borderColor, width: 1)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF27272A)
+                      : const Color(0xFFF4F4F5),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  '${tasks.length}',
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white70 : Colors.black87,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _supabase.sync(isManual: true),
+            color: isDark ? Colors.white : Colors.black,
+            backgroundColor: isDark ? const Color(0xFF1E1E22) : Colors.white,
+            child: tasks.isEmpty
+                ? LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(minHeight: constraints.maxHeight),
+                        child: _buildEmptyState(title: title, isDark: isDark),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(12),
+                    itemCount: tasks.length,
+                    itemBuilder: (context, index) {
+                      final task = tasks[index];
+                      return TaskTile(
+                        task: task,
+                        hasTesting: hasTesting,
+                        onAdvance: _advanceTask,
+                        onFinish: _finishTask,
+                        onDelete: _deleteTask,
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mobile / Tab View
+  // ---------------------------------------------------------------------------
+
   Widget _buildTaskList({
     required List<TaskItem> tasks,
     required String title,
     required bool isDark,
+    required bool hasTesting,
   }) {
     return RefreshIndicator(
       onRefresh: () => _supabase.sync(isManual: true),
@@ -1037,6 +1617,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                 final task = tasks[index];
                 return TaskTile(
                   task: task,
+                  hasTesting: hasTesting,
                   onAdvance: _advanceTask,
                   onFinish: _finishTask,
                   onDelete: _deleteTask,
@@ -1054,18 +1635,24 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
         subtitle = 'Quick-capture ideas with the input bar above';
         icon = AppIcons.inbox;
         break;
+      case 'Todo':
+        subtitle = 'Tasks queued up and ready to work on';
+        icon = Icons.circle_outlined;
+        break;
+      case 'In Progress':
       case 'Working On':
       case 'Working':
-        subtitle = 'Swipe right on an idea or tap to start working';
+        subtitle = 'Swipe right on a todo or tap to start working';
         icon = Icons.bolt_rounded;
         break;
-      case 'Done':
-        subtitle = 'Completed items land here before testing';
-        icon = AppIcons.check;
-        break;
+      case 'Testing':
       case 'Tested':
-        subtitle = 'Verified items ready to be cleared or archived';
-        icon = Icons.verified_outlined;
+        subtitle = 'Quality check and verify completed changes';
+        icon = Icons.fact_check_outlined;
+        break;
+      case 'Done':
+        subtitle = 'Finished and completed items';
+        icon = AppIcons.check;
         break;
       default:
         subtitle = 'No $title tasks';

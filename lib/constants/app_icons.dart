@@ -7,6 +7,10 @@ class AppIcons {
   static const IconData arrowRight = Icons.arrow_forward_rounded;
   static const IconData arrowLeft = Icons.arrow_back_rounded;
   static const IconData trash = Icons.delete_outline_rounded;
+  static const IconData edit = Icons.edit_outlined;
+  static const IconData bookmark = Icons.bookmark_rounded;
+  static const IconData bookmarkOutline = Icons.bookmark_border_rounded;
+  static const IconData moreVert = Icons.more_vert_rounded;
   static const IconData check = Icons.check_rounded;
   static const IconData plus = Icons.add_rounded;
   static const IconData folder = Icons.folder_outlined;
