@@ -10,7 +10,6 @@ import '../models/task_item.dart';
 import '../services/supabase_service.dart';
 import '../utils/error_helper.dart';
 import '../utils/uuid.dart';
-import '../widgets/sync_button.dart';
 import '../widgets/task_tile.dart';
 
 class ProjectWorkspaceScreen extends StatefulWidget {
@@ -491,8 +490,6 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        SyncButton(isDense: true),
                       ],
                     ),
                   ),

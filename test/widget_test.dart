@@ -604,8 +604,10 @@ void main() {
     expect(find.text('Very Long Mobile Project Name That Could Overflow If Unbounded'), findsOneWidget);
     expect(find.textContaining('active'), findsOneWidget);
 
-    // Verify back icon and sync button are present
+    // Verify back icon is present
     expect(find.byTooltip('Back to projects'), findsOneWidget);
+    // Verify sync button is NOT on workspace screen (kept exclusively on home page)
+    expect(find.byKey(const ValueKey('sync_button')), findsNothing);
 
     // Verify quick add bar renders hint
     expect(find.text('Add a task...'), findsOneWidget);
