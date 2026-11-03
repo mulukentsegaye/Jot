@@ -1,9 +1,8 @@
 enum TaskStatus {
   idea('idea', 'Idea'),
-  todo('todo', 'Todo'),
-  workingOn('working_on', 'In Progress'),
-  tested('tested', 'Testing'),
-  done('done', 'Done');
+  workingOn('working_on', 'Working On'),
+  done('done', 'Done'),
+  tested('tested', 'Tested');
 
   final String value;
   final String label;
@@ -12,57 +11,34 @@ enum TaskStatus {
 
   static TaskStatus fromString(String? val) {
     switch (val) {
-      case 'todo':
-        return TaskStatus.todo;
       case 'working_on':
-      case 'in_progress':
         return TaskStatus.workingOn;
-      case 'tested':
-      case 'testing':
-        return TaskStatus.tested;
       case 'done':
         return TaskStatus.done;
+      case 'tested':
+        return TaskStatus.tested;
       case 'idea':
       default:
         return TaskStatus.idea;
     }
   }
 
-  TaskStatus nextWith({bool hasTesting = false}) {
+  TaskStatus get next {
     switch (this) {
       case TaskStatus.idea:
-        return TaskStatus.todo;
-      case TaskStatus.todo:
         return TaskStatus.workingOn;
       case TaskStatus.workingOn:
-        return hasTesting ? TaskStatus.tested : TaskStatus.done;
-      case TaskStatus.tested:
         return TaskStatus.done;
       case TaskStatus.done:
-        return TaskStatus.done;
-    }
-  }
-
-  TaskStatus get next => nextWith(hasTesting: false);
-
-  TaskStatus previous() {
-    switch (this) {
+        return TaskStatus.tested;
       case TaskStatus.tested:
-        return TaskStatus.workingOn;
-      case TaskStatus.workingOn:
-        return TaskStatus.todo;
-      case TaskStatus.todo:
-        return TaskStatus.idea;
-      case TaskStatus.idea:
-        return TaskStatus.idea;
-      case TaskStatus.done:
         return TaskStatus.tested;
     }
   }
 
-  bool get hasNext => this != TaskStatus.done;
-  bool get isCompleted => this == TaskStatus.done;
-  bool get isActive => this != TaskStatus.done;
+  bool get hasNext => this != TaskStatus.tested;
+  bool get isCompleted => this == TaskStatus.done || this == TaskStatus.tested;
+  bool get isActive => this != TaskStatus.tested;
 }
 
 class TaskItem {

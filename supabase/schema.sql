@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS public.tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'idea' CHECK (status IN ('idea', 'todo', 'working_on', 'tested', 'done')),
+    status TEXT NOT NULL DEFAULT 'idea' CHECK (status IN ('idea', 'working_on', 'done', 'tested')),
     user_id UUID DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
     deleted_at TIMESTAMPTZ DEFAULT NULL,
     created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
@@ -100,9 +100,12 @@ BEGIN
         ALTER TABLE public.tasks ADD COLUMN deleted_at TIMESTAMPTZ DEFAULT NULL;
     END IF;
 
-    -- Update check constraint to support all task statuses ('idea', 'todo', 'working_on', 'tested', 'done')
+    -- Migrate any leftover 'todo' status rows back to 'working_on'
+    UPDATE public.tasks SET status = 'working_on' WHERE status = 'todo';
+
+    -- Update check constraint to enforce standard 4 statuses ('idea', 'working_on', 'done', 'tested')
     ALTER TABLE public.tasks DROP CONSTRAINT IF EXISTS tasks_status_check;
-    ALTER TABLE public.tasks ADD CONSTRAINT tasks_status_check CHECK (status IN ('idea', 'todo', 'working_on', 'tested', 'done'));
+    ALTER TABLE public.tasks ADD CONSTRAINT tasks_status_check CHECK (status IN ('idea', 'working_on', 'done', 'tested'));
 END $$;
 
 -- 4. High-Performance Indices for Fast Synchronization & Offline Querying

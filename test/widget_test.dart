@@ -134,27 +134,29 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify default tabs rendered: strictly Todo, In Progress, and Done
-    expect(find.text('Todo'), findsWidgets);
-    expect(find.text('In Progress'), findsWidgets);
+    // Verify default tabs rendered: Idea, Working, Done, Tested
+    expect(find.text('Idea'), findsWidgets);
+    expect(find.text('Working'), findsWidgets);
     expect(find.text('Done'), findsWidgets);
-    expect(find.text('Idea'), findsNothing);
+    expect(find.text('Tested'), findsWidgets);
+    expect(find.text('Todo'), findsNothing);
+    expect(find.text('In Progress'), findsNothing);
     expect(find.text('Overview'), findsNothing);
 
-    // Tap on 'Todo' tab
-    await tester.tap(find.text('Todo').first);
+    // Tap on 'Idea' tab
+    await tester.tap(find.text('Idea').first);
     await tester.pumpAndSettle();
 
-    // Verify switching tabs functions seamlessly
-    expect(find.text('No Todo tasks'), findsOneWidget);
+    // Verify empty state is displayed
+    expect(find.text('Quick-capture ideas with the input bar above'), findsOneWidget);
   });
 
   testWidgets('TaskTile has no conflicting swipe gestures and completed status only has delete button', (WidgetTester tester) async {
-    final doneTask = TaskItem(
-      id: 't-done-1',
+    final testedTask = TaskItem(
+      id: 't-tested-1',
       projectId: 'p-test',
       content: 'Verified production deployment',
-      status: TaskStatus.done,
+      status: TaskStatus.tested,
       createdAt: DateTime.now(),
     );
 
@@ -162,7 +164,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: TaskTile(
-            task: doneTask,
+            task: testedTask,
             onAdvance: (_) {},
             onFinish: (_) {},
             onDelete: (_) {},
@@ -177,6 +179,7 @@ void main() {
 
     // Verify NO advance arrow button or finish button exists
     expect(find.byTooltip('Mark Done'), findsNothing);
+    expect(find.byTooltip('Advance to Tested'), findsNothing);
     expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
 
     // Verify only manual Delete button is present
@@ -228,7 +231,7 @@ void main() {
     );
 
     // Verify all 3 action buttons exist
-    final advanceButton = find.byTooltip('Advance to Todo');
+    final advanceButton = find.byTooltip('Advance to Working On');
     final finishButton = find.byTooltip('Mark Done');
     final deleteButton = find.byTooltip('Delete');
 
@@ -272,7 +275,7 @@ void main() {
       id: 'task-to-undo-1',
       projectId: testProject.id,
       content: 'Important task not to lose',
-      status: TaskStatus.todo,
+      status: TaskStatus.idea,
     );
 
     await tester.pumpWidget(

@@ -8,11 +8,9 @@ import '../constants/supabase_config.dart';
 import '../models/project.dart';
 import '../models/sync_status.dart';
 import '../models/task_item.dart';
-import '../models/workflow_settings.dart';
 import '../utils/uuid.dart';
 
 export '../models/sync_status.dart';
-export '../models/workflow_settings.dart';
 
 class SupabaseService {
   SupabaseService._internal();
@@ -25,7 +23,6 @@ class SupabaseService {
   static const String _prefOfflineTasksKey = 'tada_offline_tasks_v2';
   static const String _prefOfflinePendingOpsKey = 'tada_offline_pending_ops_v2';
   static const String _prefLastSyncedTimeKey = 'tada_last_synced_time_v2';
-  static const String _prefWorkflowSettingsKey = 'tada_workflow_settings_v1';
 
   bool _initialized = false;
   bool _isPluginInitialized = false;
@@ -38,8 +35,6 @@ class SupabaseService {
 
   final ValueNotifier<bool> isLiveNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<User?> currentUserNotifier = ValueNotifier<User?>(null);
-  final ValueNotifier<WorkflowSettings> workflowSettingsNotifier =
-      ValueNotifier<WorkflowSettings>(const WorkflowSettings());
   final ValueNotifier<SyncStatusInfo> syncStatusNotifier =
       ValueNotifier<SyncStatusInfo>(
     const SyncStatusInfo(
@@ -104,14 +99,12 @@ class SupabaseService {
 
   List<Project> get localProjects =>
       List.unmodifiable(_localProjects.where((p) => !p.isDeleted));
+  List<Project> get deletedProjects =>
+      List.unmodifiable(_localProjects.where((p) => p.isDeleted));
   List<TaskItem> get localTasks =>
       List.unmodifiable(_localTasks.where((t) => !t.isDeleted));
-  List<Project> get deletedProjects =>
-      List.unmodifiable(_localProjects.where((p) => p.isDeleted).toList()
-        ..sort((a, b) => (b.deletedAt ?? b.createdAt).compareTo(a.deletedAt ?? a.createdAt)));
   List<TaskItem> get deletedTasks =>
-      List.unmodifiable(_localTasks.where((t) => t.isDeleted).toList()
-        ..sort((a, b) => (b.deletedAt ?? b.createdAt).compareTo(a.deletedAt ?? a.createdAt)));
+      List.unmodifiable(_localTasks.where((t) => t.isDeleted));
 
   /// Initialize Supabase client and load persistent offline cache.
   Future<void> initialize({String? url, String? anonKey}) async {
@@ -187,17 +180,6 @@ class SupabaseService {
       if (lastSyncStr != null) {
         _lastSyncedAt = DateTime.tryParse(lastSyncStr);
       }
-
-      // Load workflow settings
-      final workflowJson = prefs.getString(_prefWorkflowSettingsKey);
-      if (workflowJson != null && workflowJson.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(workflowJson) as Map<String, dynamic>;
-          workflowSettingsNotifier.value = WorkflowSettings.fromJson(decoded);
-        } catch (e) {
-          debugPrint('[SupabaseService] Error loading workflow settings: $e');
-        }
-      }
     } catch (e) {
       debugPrint('[SupabaseService] SharedPreferences notice: $e');
     }
@@ -217,6 +199,9 @@ class SupabaseService {
 
     await _authSubscription?.cancel();
     _authSubscription = null;
+
+    // Clean expired 30-day recycle bin items
+    _purgeExpiredDeletedItems();
 
     // Sort local projects (bookmarked first, then modified first)
     _sortProjects();
@@ -321,11 +306,24 @@ class SupabaseService {
   }
 
   void _emitLocalUpdates() {
-    _purgeLocalExpiredItems();
-    _localProjectsController.add(localProjects);
-    _localTasksController.add(localTasks);
-    _deletedProjectsController.add(deletedProjects);
-    _deletedTasksController.add(deletedTasks);
+    _localProjectsController
+        .add(List.unmodifiable(_localProjects.where((p) => !p.isDeleted)));
+    _localTasksController
+        .add(List.unmodifiable(_localTasks.where((t) => !t.isDeleted)));
+    _deletedProjectsController
+        .add(List.unmodifiable(_localProjects.where((p) => p.isDeleted)));
+    _deletedTasksController
+        .add(List.unmodifiable(_localTasks.where((t) => t.isDeleted)));
+  }
+
+  void _purgeExpiredDeletedItems() {
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    _localProjects.removeWhere(
+      (p) => p.isDeleted && p.deletedAt != null && p.deletedAt!.isBefore(cutoff),
+    );
+    _localTasks.removeWhere(
+      (t) => t.isDeleted && t.deletedAt != null && t.deletedAt!.isBefore(cutoff),
+    );
   }
 
   void _setSyncStatus(SyncStatusInfo status) {
@@ -685,8 +683,8 @@ class SupabaseService {
 
     final pendingDeleteProjectIds = _pendingOps
         .where((op) =>
-            op.type == PendingOpType.permanentDeleteProject ||
-            op.type == PendingOpType.deleteProject)
+            op.type == PendingOpType.deleteProject ||
+            op.type == PendingOpType.permanentDeleteProject)
         .map((op) => op.id)
         .toSet();
 
@@ -697,8 +695,8 @@ class SupabaseService {
 
     final pendingDeleteTaskIds = _pendingOps
         .where((op) =>
-            op.type == PendingOpType.permanentDeleteTask ||
-            op.type == PendingOpType.deleteTask)
+            op.type == PendingOpType.deleteTask ||
+            op.type == PendingOpType.permanentDeleteTask)
         .map((op) => op.id)
         .toSet();
 
@@ -724,15 +722,25 @@ class SupabaseService {
             if (dt != null) merged = merged.copyWith(updatedAt: dt);
           }
         }
-        final softDelOp = _pendingOps.lastWhere(
-          (op) => op.id == p.id && (op.type == PendingOpType.softDeleteProject || op.type == PendingOpType.restoreProject),
-          orElse: () => PendingOp(id: '', type: PendingOpType.createProject, payload: {}, timestamp: DateTime(0)),
+        final softDeleteOp = _pendingOps.lastWhere(
+          (op) =>
+              op.id == p.id &&
+              (op.type == PendingOpType.softDeleteProject ||
+                  op.type == PendingOpType.restoreProject),
+          orElse: () => PendingOp(
+            id: '',
+            type: PendingOpType.createProject,
+            payload: {},
+            timestamp: DateTime(0),
+          ),
         );
-        if (softDelOp.id.isNotEmpty) {
-          if (softDelOp.type == PendingOpType.softDeleteProject && softDelOp.payload.containsKey('deleted_at')) {
-            final dt = DateTime.tryParse(softDelOp.payload['deleted_at'] as String);
+        if (softDeleteOp.id.isNotEmpty) {
+          if (softDeleteOp.type == PendingOpType.softDeleteProject) {
+            final dt = DateTime.tryParse(
+              softDeleteOp.payload['deleted_at'] as String? ?? '',
+            );
             merged = merged.copyWith(deletedAt: dt);
-          } else if (softDelOp.type == PendingOpType.restoreProject) {
+          } else if (softDeleteOp.type == PendingOpType.restoreProject) {
             merged = merged.copyWith(clearDeletedAt: true);
           }
         }
@@ -786,18 +794,30 @@ class SupabaseService {
             content: contentOp.payload['content'],
           );
         }
-        final taskSoftDelOp = _pendingOps.lastWhere(
-          (op) => op.id == t.id && (op.type == PendingOpType.softDeleteTask || op.type == PendingOpType.restoreTask),
-          orElse: () => PendingOp(id: '', type: PendingOpType.createTask, payload: {}, timestamp: DateTime(0)),
+
+        final softDeleteTaskOp = _pendingOps.lastWhere(
+          (op) =>
+              op.id == t.id &&
+              (op.type == PendingOpType.softDeleteTask ||
+                  op.type == PendingOpType.restoreTask),
+          orElse: () => PendingOp(
+            id: '',
+            type: PendingOpType.createTask,
+            payload: {},
+            timestamp: DateTime(0),
+          ),
         );
-        if (taskSoftDelOp.id.isNotEmpty) {
-          if (taskSoftDelOp.type == PendingOpType.softDeleteTask && taskSoftDelOp.payload.containsKey('deleted_at')) {
-            final dt = DateTime.tryParse(taskSoftDelOp.payload['deleted_at'] as String);
+        if (softDeleteTaskOp.id.isNotEmpty) {
+          if (softDeleteTaskOp.type == PendingOpType.softDeleteTask) {
+            final dt = DateTime.tryParse(
+              softDeleteTaskOp.payload['deleted_at'] as String? ?? '',
+            );
             merged = merged.copyWith(deletedAt: dt);
-          } else if (taskSoftDelOp.type == PendingOpType.restoreTask) {
+          } else if (softDeleteTaskOp.type == PendingOpType.restoreTask) {
             merged = merged.copyWith(clearDeletedAt: true);
           }
         }
+
         taskMap[t.id] = merged;
       }
     }
@@ -815,7 +835,7 @@ class SupabaseService {
     for (int i = 0; i < _localProjects.length; i++) {
       final pid = _localProjects[i].id;
       final activeCount = _localTasks
-          .where((t) => t.projectId == pid && t.status.isActive && !t.isDeleted)
+          .where((t) => t.projectId == pid && !t.isDeleted && t.status.isActive)
           .length;
       _localProjects[i] =
           _localProjects[i].copyWith(activeTaskCount: activeCount);
@@ -827,19 +847,16 @@ class SupabaseService {
   // Projects CRUD & Offline-First Streams
   // ---------------------------------------------------------------------------
 
-  Stream<List<Project>> streamDeletedProjects() {
-    return Stream.value(deletedProjects)
-        .concatWith([_deletedProjectsController.stream]);
-  }
-
-  Stream<List<TaskItem>> streamDeletedTasks() {
-    return Stream.value(deletedTasks)
-        .concatWith([_deletedTasksController.stream]);
-  }
-
   Stream<List<Project>> streamProjects() {
-    return Stream.value(localProjects)
-        .concatWith([_localProjectsController.stream]);
+    return Stream.value(
+      List<Project>.unmodifiable(_localProjects.where((p) => !p.isDeleted)),
+    ).concatWith([_localProjectsController.stream]);
+  }
+
+  Stream<List<Project>> streamDeletedProjects() {
+    return Stream.value(
+      List<Project>.unmodifiable(_localProjects.where((p) => p.isDeleted)),
+    ).concatWith([_deletedProjectsController.stream]);
   }
 
   Future<Project> createProject(String name) async {
@@ -965,18 +982,19 @@ class SupabaseService {
 
   Future<void> deleteProject(String projectId) async {
     final now = DateTime.now();
-    final pIndex = _localProjects.indexWhere((p) => p.id == projectId);
-    if (pIndex != -1) {
-      _localProjects[pIndex] = _localProjects[pIndex].copyWith(deletedAt: now);
-    }
-    for (int i = 0; i < _localTasks.length; i++) {
-      if (_localTasks[i].projectId == projectId) {
-        _localTasks[i] = _localTasks[i].copyWith(deletedAt: now);
+    final index = _localProjects.indexWhere((p) => p.id == projectId);
+    if (index != -1) {
+      _localProjects[index] = _localProjects[index].copyWith(deletedAt: now);
+      // Soft-delete child tasks as well
+      for (int i = 0; i < _localTasks.length; i++) {
+        if (_localTasks[i].projectId == projectId && !_localTasks[i].isDeleted) {
+          _localTasks[i] = _localTasks[i].copyWith(deletedAt: now);
+        }
       }
+      await _persistLocalProjects();
+      await _persistLocalTasks();
+      _emitLocalUpdates();
     }
-    await _persistLocalProjects();
-    await _persistLocalTasks();
-    _emitLocalUpdates();
 
     if (isLiveSupabase && currentUser != null) {
       _addPendingOp(
@@ -984,7 +1002,7 @@ class SupabaseService {
           id: projectId,
           type: PendingOpType.softDeleteProject,
           payload: {'id': projectId, 'deleted_at': now.toIso8601String()},
-          timestamp: DateTime.now(),
+          timestamp: now,
         ),
       );
       unawaited(_flushPendingOps());
@@ -992,19 +1010,23 @@ class SupabaseService {
   }
 
   Future<void> restoreProject(String projectId) async {
-    final pIndex = _localProjects.indexWhere((p) => p.id == projectId);
-    if (pIndex != -1) {
-      _localProjects[pIndex] = _localProjects[pIndex].copyWith(clearDeletedAt: true);
-    }
-    for (int i = 0; i < _localTasks.length; i++) {
-      if (_localTasks[i].projectId == projectId) {
-        _localTasks[i] = _localTasks[i].copyWith(clearDeletedAt: true);
+    final index = _localProjects.indexWhere((p) => p.id == projectId);
+    if (index != -1) {
+      _localProjects[index] =
+          _localProjects[index].copyWith(clearDeletedAt: true);
+      // Restore child tasks
+      for (int i = 0; i < _localTasks.length; i++) {
+        if (_localTasks[i].projectId == projectId && _localTasks[i].isDeleted) {
+          _localTasks[i] =
+              _localTasks[i].copyWith(clearDeletedAt: true);
+        }
       }
+      _updateLocalProjectCount(projectId);
+      _sortProjects();
+      await _persistLocalProjects();
+      await _persistLocalTasks();
+      _emitLocalUpdates();
     }
-    _updateLocalProjectCount(projectId);
-    await _persistLocalProjects();
-    await _persistLocalTasks();
-    _emitLocalUpdates();
 
     if (isLiveSupabase && currentUser != null) {
       _addPendingOp(
@@ -1061,9 +1083,16 @@ class SupabaseService {
     ]);
   }
 
+  Stream<List<TaskItem>> streamDeletedTasks() {
+    return Stream.value(
+      List<TaskItem>.unmodifiable(_localTasks.where((t) => t.isDeleted)),
+    ).concatWith([_deletedTasksController.stream]);
+  }
+
   Stream<List<TaskItem>> streamAllTasks() {
-    return Stream.value(localTasks)
-        .concatWith([_localTasksController.stream]);
+    return Stream.value(
+      List<TaskItem>.unmodifiable(_localTasks.where((t) => !t.isDeleted)),
+    ).concatWith([_localTasksController.stream]);
   }
 
   Future<TaskItem> createTask({
@@ -1117,41 +1146,6 @@ class SupabaseService {
     }
 
     return newTask;
-  }
-
-  Future<void> updateWorkflowSettings(WorkflowSettings newSettings) async {
-    final old = workflowSettingsNotifier.value;
-    workflowSettingsNotifier.value = newSettings;
-
-    // Persist to SharedPreferences
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _prefWorkflowSettingsKey,
-        jsonEncode(newSettings.toJson()),
-      );
-    } catch (e) {
-      debugPrint('[SupabaseService] Error saving workflow settings: $e');
-    }
-
-    // Auto-migrate tasks if an active phase was toggled OFF:
-    // 1. If Testing was turned OFF, tasks in testing fall back to previous phase: workingOn (In Progress)
-    if (old.enableTesting && !newSettings.enableTesting) {
-      final testingTasks =
-          _localTasks.where((t) => t.status == TaskStatus.tested).toList();
-      for (final t in testingTasks) {
-        await updateTaskStatus(taskId: t.id, newStatus: TaskStatus.workingOn);
-      }
-    }
-
-    // 2. If Idea was turned OFF, tasks in idea fall back / advance to Todo
-    if (old.enableIdea && !newSettings.enableIdea) {
-      final ideaTasks =
-          _localTasks.where((t) => t.status == TaskStatus.idea).toList();
-      for (final t in ideaTasks) {
-        await updateTaskStatus(taskId: t.id, newStatus: TaskStatus.todo);
-      }
-    }
   }
 
   Future<void> updateTaskStatus({
@@ -1230,10 +1224,10 @@ class SupabaseService {
     final now = DateTime.now();
     final index = _localTasks.indexWhere((t) => t.id == taskId);
     if (index != -1) {
-      final projectId = _localTasks[index].projectId;
-      _localTasks[index] = _localTasks[index].copyWith(deletedAt: now);
-      _updateLocalProjectCount(projectId);
-      _touchProjectModified(projectId);
+      final task = _localTasks[index];
+      _localTasks[index] = task.copyWith(deletedAt: now);
+      _updateLocalProjectCount(task.projectId);
+      _touchProjectModified(task.projectId);
       await _persistLocalTasks();
       _emitLocalUpdates();
     }
@@ -1244,7 +1238,7 @@ class SupabaseService {
           id: taskId,
           type: PendingOpType.softDeleteTask,
           payload: {'id': taskId, 'deleted_at': now.toIso8601String()},
-          timestamp: DateTime.now(),
+          timestamp: now,
         ),
       );
       unawaited(_flushPendingOps());
@@ -1254,10 +1248,10 @@ class SupabaseService {
   Future<void> restoreTask(String taskId) async {
     final index = _localTasks.indexWhere((t) => t.id == taskId);
     if (index != -1) {
-      final projectId = _localTasks[index].projectId;
-      _localTasks[index] = _localTasks[index].copyWith(clearDeletedAt: true);
-      _updateLocalProjectCount(projectId);
-      _touchProjectModified(projectId);
+      final task = _localTasks[index];
+      _localTasks[index] = task.copyWith(clearDeletedAt: true);
+      _updateLocalProjectCount(task.projectId);
+      _touchProjectModified(task.projectId);
       await _persistLocalTasks();
       _emitLocalUpdates();
     }
@@ -1288,6 +1282,7 @@ class SupabaseService {
 
     if (isLiveSupabase && currentUser != null) {
       _pendingOps.removeWhere((op) => op.id == taskId);
+      await _persistPendingOps();
       _addPendingOp(
         PendingOp(
           id: taskId,
@@ -1301,9 +1296,6 @@ class SupabaseService {
   }
 
   Future<void> emptyRecycleBin() async {
-    final delProjIds = _localProjects.where((p) => p.isDeleted).map((p) => p.id).toList();
-    final delTaskIds = _localTasks.where((t) => t.isDeleted).map((t) => t.id).toList();
-
     _localProjects.removeWhere((p) => p.isDeleted);
     _localTasks.removeWhere((t) => t.isDeleted);
     await _persistLocalProjects();
@@ -1311,61 +1303,53 @@ class SupabaseService {
     _emitLocalUpdates();
 
     if (isLiveSupabase && currentUser != null) {
-      for (final pid in delProjIds) {
-        _pendingOps.removeWhere((op) => op.id == pid);
-        _addPendingOp(
-          PendingOp(
-            id: pid,
-            type: PendingOpType.permanentDeleteProject,
-            payload: {'id': pid},
-            timestamp: DateTime.now(),
-          ),
-        );
+      try {
+        await client
+            .from('tasks')
+            .delete()
+            .not('deleted_at', 'is', null)
+            .eq('user_id', currentUser!.id);
+        await client
+            .from('projects')
+            .delete()
+            .not('deleted_at', 'is', null)
+            .eq('user_id', currentUser!.id);
+      } catch (e) {
+        debugPrint('[SupabaseService] Error emptying recycle bin: $e');
       }
-      for (final tid in delTaskIds) {
-        _pendingOps.removeWhere((op) => op.id == tid);
-        _addPendingOp(
-          PendingOp(
-            id: tid,
-            type: PendingOpType.permanentDeleteTask,
-            payload: {'id': tid},
-            timestamp: DateTime.now(),
-          ),
-        );
-      }
-      unawaited(_flushPendingOps());
     }
   }
 
   Future<void> clearTestedTasks(String projectId) async {
+    final now = DateTime.now();
     final testedTasks = _localTasks
-        .where((t) => t.projectId == projectId && t.status == TaskStatus.tested)
+        .where((t) =>
+            t.projectId == projectId &&
+            !t.isDeleted &&
+            t.status == TaskStatus.tested)
         .toList();
-    _localTasks.removeWhere(
-      (t) => t.projectId == projectId && t.status == TaskStatus.tested,
-    );
+    for (int i = 0; i < _localTasks.length; i++) {
+      if (_localTasks[i].projectId == projectId &&
+          !_localTasks[i].isDeleted &&
+          _localTasks[i].status == TaskStatus.tested) {
+        _localTasks[i] = _localTasks[i].copyWith(deletedAt: now);
+      }
+    }
     _updateLocalProjectCount(projectId);
     await _persistLocalTasks();
     _emitLocalUpdates();
 
     if (isLiveSupabase && currentUser != null) {
       for (final t in testedTasks) {
-        final wasPendingCreate = _pendingOps.any(
-          (op) => op.id == t.id && op.type == PendingOpType.createTask,
+        _addPendingOp(
+          PendingOp(
+            id: t.id,
+            type: PendingOpType.softDeleteTask,
+            payload: {'id': t.id, 'deleted_at': now.toIso8601String()},
+            timestamp: now,
+          ),
         );
-        _pendingOps.removeWhere((op) => op.id == t.id);
-        if (!wasPendingCreate) {
-          _addPendingOp(
-            PendingOp(
-              id: t.id,
-              type: PendingOpType.deleteTask,
-              payload: {'id': t.id},
-              timestamp: DateTime.now(),
-            ),
-          );
-        }
       }
-      await _persistPendingOps();
       unawaited(_flushPendingOps());
     }
   }
@@ -1374,18 +1358,12 @@ class SupabaseService {
     final pIndex = _localProjects.indexWhere((p) => p.id == projectId);
     if (pIndex != -1) {
       final activeCount = _localTasks
-          .where((t) => t.projectId == projectId && t.status.isActive)
+          .where((t) =>
+              t.projectId == projectId && !t.isDeleted && t.status.isActive)
           .length;
       _localProjects[pIndex] =
           _localProjects[pIndex].copyWith(activeTaskCount: activeCount);
     }
-  }
-
-
-  void _purgeLocalExpiredItems() {
-    final cutoff = DateTime.now().subtract(const Duration(days: 30));
-    _localProjects.removeWhere((p) => p.isDeleted && p.deletedAt != null && p.deletedAt!.isBefore(cutoff));
-    _localTasks.removeWhere((t) => t.isDeleted && t.deletedAt != null && t.deletedAt!.isBefore(cutoff));
   }
 
   void _touchProjectModified(String projectId) {
@@ -1417,7 +1395,7 @@ class SupabaseService {
   ) {
     DateTime latest = projectUpdatedAt;
     for (final task in _localTasks) {
-      if (task.projectId == projectId) {
+      if (task.projectId == projectId && !task.isDeleted) {
         if (task.createdAt.isAfter(latest)) {
           latest = task.createdAt;
         }
