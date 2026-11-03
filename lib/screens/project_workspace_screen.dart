@@ -508,7 +508,7 @@ class _ProjectWorkspaceScreenState extends State<ProjectWorkspaceScreen>
                                     : AppIcons.bookmarkOutline,
                                 size: 20,
                                 color: isPinned
-                                    ? const Color(0xFFF59E0B)
+                                    ? (isDark ? Colors.white : Colors.black)
                                     : (isDark ? Colors.white54 : Colors.black54),
                               ),
                               splashRadius: 18,

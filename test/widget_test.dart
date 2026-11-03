@@ -513,10 +513,12 @@ void main() {
     await tester.tap(optionsButton.first);
     await tester.pumpAndSettle();
 
-    // Verify popup menu options appear (Open, Rename, Delete)
+    // Verify popup menu options appear (Open, Rename, Delete) and bookmark is removed from menu
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Rename'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Pin to top'), findsNothing);
+    expect(find.text('Unpin from top'), findsNothing);
 
     // Tap Delete from menu
     await tester.tap(find.text('Delete'));
@@ -635,14 +637,15 @@ void main() {
     await tester.tap(bookmarkBtn);
     await tester.pumpAndSettle();
 
-    // Verify PINNED badge appears on the card
-    expect(find.text('PINNED'), findsOneWidget);
+    // Verify pinned state changes to unpin tooltip and PINNED text is NOT displayed
     expect(find.byTooltip('Unpin project'), findsOneWidget);
+    expect(find.text('PINNED'), findsNothing);
 
     // Tap to unpin
     await tester.tap(find.byTooltip('Unpin project'));
     await tester.pumpAndSettle();
 
+    expect(find.byTooltip('Bookmark (pin to top)'), findsOneWidget);
     expect(find.text('PINNED'), findsNothing);
     await service.deleteProject(proj.id);
     await tester.pumpAndSettle();

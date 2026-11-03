@@ -799,8 +799,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             : AppIcons.bookmarkOutline,
                         size: 18,
                         color: project.isBookmarked
-                            ? const Color(0xFFF59E0B)
-                            : (isDark ? Colors.white38 : Colors.black38),
+                            ? (isDark ? Colors.white : Colors.black)
+                            : (isDark ? Colors.white30 : Colors.black26),
                       ),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -811,7 +811,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       onPressed: () => _toggleBookmark(project),
                     ),
                     const SizedBox(width: 2),
-                    // Three-dot options menu (Open, Bookmark, Rename, Delete)
+                    // Three-dot options menu (Open, Rename, Delete)
                     PopupMenuButton<String>(
                       tooltip: 'Project options',
                       icon: Icon(
@@ -843,9 +843,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             );
                             break;
-                          case 'bookmark':
-                            _toggleBookmark(project);
-                            break;
                           case 'rename':
                             _renameProject(project);
                             break;
@@ -868,34 +865,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               const SizedBox(width: 8),
                               Text(
                                 'Open',
-                                style: GoogleFonts.inter(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: isDark ? Colors.white : Colors.black,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem<String>(
-                          value: 'bookmark',
-                          height: 36,
-                          child: Row(
-                            children: [
-                              Icon(
-                                project.isBookmarked
-                                    ? AppIcons.bookmark
-                                    : AppIcons.bookmarkOutline,
-                                size: 15,
-                                color: project.isBookmarked
-                                    ? const Color(0xFFF59E0B)
-                                    : (isDark ? Colors.white70 : Colors.black87),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                project.isBookmarked
-                                    ? 'Unpin from top'
-                                    : 'Pin to top',
                                 style: GoogleFonts.inter(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
@@ -960,43 +929,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (project.isBookmarked) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
-                                width: 1,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  AppIcons.bookmark,
-                                  size: 10,
-                                  color: Color(0xFFF59E0B),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'PINNED',
-                                  style: GoogleFonts.jetBrainsMono(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.5,
-                                    color: const Color(0xFFF59E0B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
