@@ -16,14 +16,14 @@ class ErrorHelper {
 
     try {
       final res = await InternetAddress.lookup('google.com')
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 8));
       if (res.isNotEmpty && res.first.rawAddress.isNotEmpty) {
         return false;
       }
     } catch (_) {
       try {
         final fallback = await InternetAddress.lookup('one.one.one.one')
-            .timeout(const Duration(seconds: 2));
+            .timeout(const Duration(seconds: 8));
         if (fallback.isNotEmpty && fallback.first.rawAddress.isNotEmpty) {
           return false;
         }

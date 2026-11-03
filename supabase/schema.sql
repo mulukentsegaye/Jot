@@ -57,36 +57,30 @@ CREATE INDEX IF NOT EXISTS idx_projects_user_id ON public.projects(user_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON public.tasks(user_id);
 
 -- 5. Row Level Security (RLS) Configuration
--- Permissive policies allowing full read/write for personal scratchpad use
+-- Enforce strict user-isolation policies (users only read & write their own rows)
 ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tasks ENABLE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
-    -- Projects policies
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies WHERE tablename = 'projects' AND policyname = 'Allow public full access to projects'
-    ) THEN
-        CREATE POLICY "Allow public full access to projects"
-        ON public.projects
-        FOR ALL
-        TO anon, authenticated
-        USING (true)
-        WITH CHECK (true);
-    END IF;
+-- Drop legacy permissive public policies if they exist
+DROP POLICY IF EXISTS "Allow public full access to projects" ON public.projects;
+DROP POLICY IF EXISTS "Allow public full access to tasks" ON public.tasks;
+DROP POLICY IF EXISTS "Users can only access their own projects" ON public.projects;
+DROP POLICY IF EXISTS "Users can only access their own tasks" ON public.tasks;
 
-    -- Tasks policies
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies WHERE tablename = 'tasks' AND policyname = 'Allow public full access to tasks'
-    ) THEN
-        CREATE POLICY "Allow public full access to tasks"
-        ON public.tasks
-        FOR ALL
-        TO anon, authenticated
-        USING (true)
-        WITH CHECK (true);
-    END IF;
-END $$;
+-- Strict user-isolation policies (only authenticated users access their own data)
+CREATE POLICY "Users can only access their own projects"
+ON public.projects
+FOR ALL
+TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can only access their own tasks"
+ON public.tasks
+FOR ALL
+TO authenticated
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
 
 -- 6. Enable Realtime Replication for instant phone-to-PC sync
 DO $$
