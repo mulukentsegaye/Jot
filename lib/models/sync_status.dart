@@ -115,10 +115,16 @@ class SyncStatusInfo {
 enum PendingOpType {
   createProject,
   updateProject,
+  softDeleteProject,
+  restoreProject,
+  permanentDeleteProject,
   deleteProject,
   createTask,
   updateTaskStatus,
   updateTaskContent,
+  softDeleteTask,
+  restoreTask,
+  permanentDeleteTask,
   deleteTask,
 }
 
