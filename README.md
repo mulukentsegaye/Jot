@@ -1,8 +1,8 @@
-# TaDa ⚡
+# Jot ⚡
 
 > **Minimalist, ultra-fast, cross-platform task scratchpad for developers & AI coding pairs.**
 
-TaDa is designed to serve as a lightweight, zero-friction temporary scratchpad for capturing and tracking quick tasks and ideas while working alongside an AI coding assistant. It prioritizes **zero cognitive load**, **single-action interactions**, and **instant phone-to-PC sync** via Supabase Realtime.
+Jot is designed to serve as a lightweight, zero-friction temporary scratchpad for capturing and tracking quick tasks and ideas while working alongside an AI coding assistant. It prioritizes **zero cognitive load**, **single-action interactions**, and **instant phone-to-PC sync** via Supabase Realtime.
 
 ---
 

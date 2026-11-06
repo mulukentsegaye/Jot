@@ -56,7 +56,7 @@ void main() {
         userMetadata: const {},
         aud: 'authenticated',
         createdAt: '2026-01-01T00:00:00.000Z',
-        email: 'developer@tada.com',
+        email: 'developer@jot.com',
       );
       expect(userWithoutName.displayName, 'developer');
 

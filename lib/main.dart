@@ -21,19 +21,19 @@ void main() async {
         final content = envFile.readAsStringSync();
         dotenv.loadFromString(envString: content);
         loaded = true;
-        debugPrint('[TaDa] Loaded .env directly from file system.');
+        debugPrint('[Jot] Loaded .env directly from file system.');
       }
     } catch (e) {
-      debugPrint('[TaDa] Direct file load notice: $e');
+      debugPrint('[Jot] Direct file load notice: $e');
     }
   }
 
   if (!loaded) {
     try {
       await dotenv.load(fileName: '.env');
-      debugPrint('[TaDa] Loaded .env from asset bundle.');
+      debugPrint('[Jot] Loaded .env from asset bundle.');
     } catch (e) {
-      debugPrint('[TaDa] Notice: .env file asset not found: $e');
+      debugPrint('[Jot] Notice: .env file asset not found: $e');
     }
   }
 
@@ -50,17 +50,17 @@ void main() async {
   // Initialize Supabase (connects directly to live Supabase using .env)
   await SupabaseService.instance.initialize();
 
-  runApp(const TaDaApp());
+  runApp(const JotApp());
 }
 
-class TaDaApp extends StatefulWidget {
-  const TaDaApp({super.key});
+class JotApp extends StatefulWidget {
+  const JotApp({super.key});
 
   @override
-  State<TaDaApp> createState() => _TaDaAppState();
+  State<JotApp> createState() => _JotAppState();
 }
 
-class _TaDaAppState extends State<TaDaApp> {
+class _JotAppState extends State<JotApp> {
   // Default to sleek dark monochrome aesthetic (Linear / Raycast vibe)
   ThemeMode _themeMode = ThemeMode.dark;
 
@@ -74,7 +74,7 @@ class _TaDaAppState extends State<TaDaApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TaDa',
+      title: 'Jot',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: _buildLightTheme(),

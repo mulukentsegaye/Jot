@@ -1,6 +1,6 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-/// Centralized Supabase credentials and configuration for TaDa.
+/// Centralized Supabase credentials and configuration for Jot.
 ///
 /// Priority order for resolution:
 /// 1. `.env` file (never committed to git)

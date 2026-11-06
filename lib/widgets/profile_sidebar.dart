@@ -451,7 +451,7 @@ class ProfileSidebar extends StatelessWidget {
                                 size: 18,
                               ),
                               title: Text(
-                                'About TaDa',
+                                'About Jot',
                                 style: GoogleFonts.inter(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,

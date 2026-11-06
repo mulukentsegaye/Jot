@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Email Confirmed — TaDa</title>
+  <title>Email Confirmed — Jot</title>
   <style>
     * {
       box-sizing: border-box;
@@ -97,13 +97,13 @@
 </head>
 <body>
   <div class="card">
-    <div class="logo-container">T</div>
+    <div class="logo-container">J</div>
     <div>
       <div class="icon-badge">&#10003;</div>
     </div>
     <h1>Email Confirmed</h1>
-    <p>Your TaDa account has been verified successfully. You can now close this tab and return to the TaDa app to sign in.</p>
-    <a href="tada://login-callback" class="btn" id="open-app-btn">Open TaDa App</a>
+    <p>Your Jot account has been verified successfully. You can now close this tab and return to the Jot app to sign in.</p>
+    <a href="jot://login-callback" class="btn" id="open-app-btn">Open Jot App</a>
     <div class="subtext">
       Already have the app open on your phone or PC? Simply enter your password and sign in to start syncing your scratchpad in realtime.
     </div>
@@ -112,7 +112,7 @@
   <script>
     // Attempt deep link redirect if supported
     try {
-      window.location.href = "tada://login-callback";
+      window.location.href = "jot://login-callback";
     } catch (_) {}
   </script>
 </body>

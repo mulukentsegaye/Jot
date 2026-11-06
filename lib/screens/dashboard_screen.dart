@@ -396,7 +396,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      'T',
+                      'J',
                       style: GoogleFonts.jetBrainsMono(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -406,7 +406,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'TaDa',
+                    'Jot',
                     style: GoogleFonts.inter(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,

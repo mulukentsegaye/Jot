@@ -16,12 +16,12 @@ void main() {
     await SupabaseService.instance.signOut();
   });
 
-  testWidgets('TaDa dashboard smoke test', (WidgetTester tester) async {
-    await tester.pumpWidget(const TaDaApp());
+  testWidgets('Jot dashboard smoke test', (WidgetTester tester) async {
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Verify app brand and header are displayed
-    expect(find.text('TaDa'), findsOneWidget);
+    expect(find.text('Jot'), findsOneWidget);
     expect(find.text('SCRATCHPAD'), findsOneWidget);
     expect(find.text('Projects'), findsOneWidget);
     expect(find.text('New Project'), findsOneWidget);
@@ -31,7 +31,7 @@ void main() {
   });
 
   testWidgets('Tapping profile opens AuthDialog and allows guest mode', (WidgetTester tester) async {
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Tap Profile button
@@ -89,7 +89,7 @@ void main() {
   });
 
   testWidgets('Auth dialog intercepts common email typos before sending', (WidgetTester tester) async {
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Tap Profile button
@@ -353,7 +353,7 @@ void main() {
     // Set signed in user
     SupabaseService.instance.setMockUserForTesting(mockUser);
 
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Verify dashboard displays avatar icon (initial 'A') instead of text or email
@@ -387,7 +387,7 @@ void main() {
   testWidgets('SyncButton renders states (synced, syncing with spinner, offline, error)', (WidgetTester tester) async {
     final service = SupabaseService.instance;
 
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // 1. Synced state: green indicator dot and "Synced"
@@ -453,7 +453,7 @@ void main() {
   testWidgets('SyncButton tap triggers sync and displays descriptive feedback snackbar', (WidgetTester tester) async {
     final service = SupabaseService.instance;
 
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     service.setSyncStatusForTesting(
@@ -477,7 +477,7 @@ void main() {
   });
 
   testWidgets('DashboardScreen pull-to-refresh activates RefreshIndicator with spinner', (WidgetTester tester) async {
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Verify RefreshIndicator exists
@@ -501,7 +501,7 @@ void main() {
     final service = SupabaseService.instance;
     await service.createProject('Project To Be Confirmed');
 
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Verify project is visible on dashboard
@@ -550,7 +550,7 @@ void main() {
   });
 
   testWidgets('NewProjectCard displays descriptive alert when submitting empty project name', (WidgetTester tester) async {
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Tap "New Project" card
@@ -573,7 +573,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Verify it uses "projects" and NEVER "folders"
@@ -618,7 +618,7 @@ void main() {
   });
 
   testWidgets('Dashboard displays bookmark button next to three dot options and allows pinning project', (WidgetTester tester) async {
-    await tester.pumpWidget(const TaDaApp());
+    await tester.pumpWidget(const JotApp());
     await tester.pumpAndSettle();
 
     // Create a project
