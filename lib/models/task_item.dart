@@ -41,7 +41,7 @@ enum TaskStatus {
 
   bool get hasNext => this != TaskStatus.tested;
   bool get isCompleted => this == TaskStatus.tested;
-  bool get isActive => this != TaskStatus.tested;
+  bool get isActive => this == TaskStatus.idea || this == TaskStatus.workingOn;
 }
 
 class TaskItem {

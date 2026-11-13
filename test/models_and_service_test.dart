@@ -137,7 +137,7 @@ void main() {
 
       expect(TaskStatus.idea.isActive, isTrue);
       expect(TaskStatus.workingOn.isActive, isTrue);
-      expect(TaskStatus.done.isActive, isTrue);
+      expect(TaskStatus.done.isActive, isFalse);
       expect(TaskStatus.tested.isActive, isFalse);
 
       expect(TaskStatus.tested.isCompleted, isTrue);
