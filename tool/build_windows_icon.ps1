@@ -1,4 +1,4 @@
-# Script to create multi-resolution Windows .ico file for TaDa
+# Script to create multi-resolution Windows .ico file for Jot
 Add-Type -AssemblyName System.Drawing
 
 # Source the Render-AppIcon function from build_app_icons.ps1
@@ -29,14 +29,6 @@ function Convert-PngsToIco([string[]]$pngPaths, [string]$icoPath) {
         $pngDataList += ,$rawBytes
 
         # ICONDIRENTRY structure (16 bytes)
-        # Width (1 byte, 0 = 256)
-        # Height (1 byte, 0 = 256)
-        # ColorCount (1 byte) = 0
-        # Reserved (1 byte) = 0
-        # Planes (2 bytes) = 1
-        # BitCount (2 bytes) = 32
-        # BytesInRes (4 bytes) = length of image data
-        # ImageOffset (4 bytes) = offset from start of file
         $bw.Write([byte]$(if ($w -ge 256) { 0 } else { $w }))
         $bw.Write([byte]$(if ($h -ge 256) { 0 } else { $h }))
         $bw.Write([byte]0)
@@ -49,7 +41,7 @@ function Convert-PngsToIco([string[]]$pngPaths, [string]$icoPath) {
         $offset += $rawBytes.Length
     }
 
-    # Write actual image data (PNG format is standard for Windows Vista/7/8/10/11 icon entries)
+    # Write actual image data
     foreach ($data in $pngDataList) {
         $bw.Write($data)
     }
@@ -74,7 +66,7 @@ try {
         $tempPngs += $p
     }
 
-    $outIco = "C:\Users\HP\projects\TaDa\windows\runner\resources\app_icon.ico"
+    $outIco = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\windows\runner\resources\app_icon.ico"))
     Convert-PngsToIco -pngPaths $tempPngs -icoPath $outIco
     Write-Host "Successfully generated Windows app_icon.ico at $outIco"
 }
